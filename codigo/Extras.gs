@@ -705,7 +705,10 @@ function cajaCorte(k, c) {
  *  Si un corte está validado con lo que llegó de verdad a Santander, se usa esa cantidad en vez de la calculada. */
 function baseTarjeta_() {
   const c = cfg_();
-  const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(c.SALDO_TARJETA_DESDE || '')) ? String(c.SALDO_TARJETA_DESDE) : '2000-01-01';
+  const raw = String(c.SALDO_TARJETA_DESDE || '').trim();
+  let desde = '2000-01-01';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) desde = raw;
+  else if (raw) { const dt = new Date(raw); if (!isNaN(dt.getTime())) desde = ymd_(dt); }   // la hoja Config puede guardarlo como fecha
   return { monto: num_(c.SALDO_TARJETA_INICIAL), desde: desde, puesto: String(c.SALDO_TARJETA_INICIAL || '').trim() !== '' };
 }
 function saldoTarjeta_() {
