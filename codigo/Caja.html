@@ -68,7 +68,7 @@
       <button class="grande" id="b-pago">Enviar a Brenda</button>
       <div id="m-pago"></div>
     </div>
-    <div class="card"><h2>Pagos pedidos</h2><div id="l-pagos" class="nota">Cargando…</div></div>
+    <div class="card"><h2>Pagos</h2><div id="l-pagos" class="nota">Cargando…</div></div>
   </section>
 
   <section id="t-pedidos" class="oculto">
@@ -218,11 +218,21 @@
     llamar('cajaDatos', [K], function (r) {
       D = r;
       $('dl-prov').innerHTML = r.proveedores.map(function (p) { return '<option value="' + esc(p[0]) + '">'; }).join('');
-      $('l-pagos').innerHTML = r.pagos.length ? r.pagos.slice(0, 30).map(function (p) {
+      var pend = r.pagos.filter(function (p) { return p.estado !== 'Pagado'; }), hechos = r.pagos.filter(function (p) { return p.estado === 'Pagado'; });
+      var mesTxt = (function () { var d = new Date(); return ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); })();
+      var suma = function (l) { return l.reduce(function (a, p) { return a + p.importe; }, 0); };
+      var delMes = hechos.filter(function (p) { return String(p.pagado).slice(3, 10) === mesTxt; });
+      var fila = function (p) {
         return '<div class="fila"><div><b>' + esc(p.proveedor) + '</b> · ' + mxn(p.importe) + '<div class="meta">' + esc(p.fecha) + (p.por ? ' · ' + esc(p.por) : '') + (p.concepto ? ' · ' + esc(p.concepto) : '') +
-          (p.pagado ? '<br>Pagado ' + esc(p.pagado) + (p.aviso ? ' · ' + esc(p.aviso) : '') : (p.limite ? '<br>Antes del ' + esc(p.limite) : '')) + '</div></div>' +
+          (p.pagado ? '<br>Pagado ' + esc(p.pagado) : (p.limite ? '<br>Antes del ' + esc(p.limite) : '')) + '</div></div>' +
           '<span class="chip c-' + esc(p.estado) + '">' + esc(p.estado) + '</span></div>';
-      }).join('') : 'Todavía no has pedido pagos.';
+      };
+      $('l-pagos').innerHTML = '<div class="calc" style="margin-top:0"><div><span>⏳ Pendiente de pagar (' + pend.length + ')</span><span>' + mxn(suma(pend)) + '</span></div>' +
+          '<div><span>✅ Pagado este mes (' + delMes.length + ')</span><span>' + mxn(suma(delMes)) + '</span></div>' +
+          '<div class="tot"><span>✅ Total pagado (' + hechos.length + ')</span><span>' + mxn(suma(hechos)) + '</span></div></div>' +
+        '<h2 style="margin-top:16px">⏳ Pendientes</h2>' + (pend.length ? pend.map(fila).join('') : '<p class="nota">No hay pagos pendientes.</p>') +
+        '<h2 style="margin-top:16px">✅ Pagos hechos</h2>' + (hechos.length ? hechos.slice(0, 40).map(fila).join('') +
+          '<div class="calc"><div class="tot"><span>Total pagado</span><span>' + mxn(suma(hechos)) + '</span></div></div>' : '<p class="nota">Todavía no hay pagos hechos.</p>');
       var EST = { Pendiente: 'Por pedir', Pedido: 'Pedido, en camino', Recibido: 'Recibido ✔' };
       $('l-pedidos').innerHTML = r.pedidos.length ? r.pedidos.slice(0, 60).map(function (p) {
         return '<div class="fila"><div><b>' + esc(p.producto) + '</b> · ' + esc(p.cantidad) + '<div class="meta">' + esc(p.proveedor || 'Sin proveedor') + ' · ' + esc(p.fecha) + (p.por ? ' · ' + esc(p.por) : '') +

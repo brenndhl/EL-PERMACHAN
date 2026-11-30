@@ -558,17 +558,29 @@
     if (PV === 'pagos') {
       var pend = CAJA.pagos.filter(function (p) { return p.estado !== 'Pagado'; }), hechos = CAJA.pagos.filter(function (p) { return p.estado === 'Pagado'; });
       var tot = pend.reduce(function (a, p) { return a + p.importe; }, 0);
-      $('prov-lista').innerHTML = '<div class="meta" style="margin-bottom:8px"><b>' + pend.length + ' pagos pendientes</b> · ' + mxn(tot) + '. Te llega un resumen cada día a las 9:00.</div>' +
-        (pend.concat(hechos.slice(0, 20)).map(function (p) {
+      var mesTxt = (function () { var d = new Date(); return ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); })();
+      var delMes = hechos.filter(function (p) { return String(p.pagado).slice(3, 10) === mesTxt; });
+      var totMes = delMes.reduce(function (a, p) { return a + p.importe; }, 0), totHechos = hechos.reduce(function (a, p) { return a + p.importe; }, 0);
+      var tarjeta = function (p) {
+        var i = CAJA.pagos.indexOf(p);
+        return '<div class="card"><div class="top"><div><div class="nom">' + esc(p.proveedor) + ' · ' + mxn(p.importe) + '</div>' +
+          '<div class="meta">' + esc(p.id) + ' · pedido ' + esc(p.fecha) + (p.por ? ' por <b>' + esc(p.por) + '</b>' : '') + (p.limite ? ' · <b>antes del ' + esc(p.limite) + '</b>' : '') + '<br>' + esc(p.concepto || '') +
+          (p.correo ? '<br>✉️ ' + esc(p.correo) : '<br>Sin correo del proveedor') + '</div></div>' +
+          '<span class="badge b-Pendiente">Pendiente</span></div>' +
+          '<div class="acc">' + (p.adjunto ? '<button class="ver" data-arch="' + i + '" data-c="adjunto">📎 Factura/nota</button>' : '') +
+          (DUENA ? '<button class="x-ok" data-pagar="' + i + '">💸 He pagado</button>' : '') + '</div><div id="pp' + i + '"></div></div>';
+      };
+      $('prov-lista').innerHTML = '<div class="kpis">' + kpi(mxn(tot), '⏳ Pendiente de pagar (' + pend.length + ')', pend.length > 0) +
+          kpi(mxn(totMes), '✅ Pagado este mes (' + delMes.length + ')', false) + kpi(mxn(totHechos), '✅ Total pagado (' + hechos.length + ')', false) + '</div>' +
+        '<div class="nom" style="margin:6px 0">⏳ Pendientes de pagar</div>' + (pend.length ? pend.map(tarjeta).join('') : '<div class="card vacio">No hay pagos pendientes. 🎉</div>') +
+        '<div class="card" style="overflow-x:auto"><div class="nom">✅ Pagos hechos</div>' +
+        (hechos.length ? '<table class="ped"><tr><th>Pagado</th><th>Proveedor</th><th>Concepto</th><th style="text-align:right">Importe</th><th></th></tr>' + hechos.map(function (p) {
           var i = CAJA.pagos.indexOf(p);
-          return '<div class="card"><div class="top"><div><div class="nom">' + esc(p.proveedor) + ' · ' + mxn(p.importe) + '</div>' +
-            '<div class="meta">' + esc(p.id) + ' · pedido ' + esc(p.fecha) + (p.por ? ' por <b>' + esc(p.por) + '</b>' : '') + (p.limite ? ' · <b>antes del ' + esc(p.limite) + '</b>' : '') + '<br>' + esc(p.concepto || '') +
-            (p.correo ? '<br>✉️ ' + esc(p.correo) : '<br>Sin correo del proveedor') + (p.pagado ? '<br>Pagado ' + esc(p.pagado) + (p.aviso ? ' · ' + esc(p.aviso) : '') : '') + '</div></div>' +
-            '<span class="badge ' + (p.estado === 'Pagado' ? 'b-Enviada' : 'b-Pendiente') + '">' + esc(p.estado) + '</span></div>' +
-            '<div class="acc">' + (p.adjunto ? '<button class="ver" data-arch="' + i + '" data-c="adjunto">📎 Factura/nota</button>' : '') +
-            (p.comprobante ? '<button class="ver" data-arch="' + i + '" data-c="comprobante">🧾 Comprobante</button>' : '') +
-            (p.estado !== 'Pagado' && DUENA ? '<button class="x-ok" data-pagar="' + i + '">💸 He pagado</button>' : '') + '</div><div id="pp' + i + '"></div></div>';
-        }).join('') || '<div class="card vacio">No hay pagos pedidos.</div>');
+          return '<tr><td class="meta" style="white-space:nowrap">' + esc(String(p.pagado).slice(0, 10)) + '</td><td><b>' + esc(p.proveedor) + '</b>' + (p.por ? '<div class="meta">' + esc(p.por) + '</div>' : '') + '</td><td class="meta">' + esc(p.concepto || '') +
+            (p.aviso ? '<br>' + esc(p.aviso) : '') + '</td><td style="text-align:right;white-space:nowrap">' + mxn(p.importe) + '</td><td style="white-space:nowrap">' +
+            (p.adjunto ? '<a href="#" data-arch2="' + i + '" data-c="adjunto">📎</a> ' : '') + (p.comprobante ? '<a href="#" data-arch2="' + i + '" data-c="comprobante">🧾</a>' : '') + '</td></tr>';
+        }).join('') + '<tr><td colspan="3" style="text-align:right"><b>Total pagado</b></td><td style="text-align:right;white-space:nowrap"><b>' + mxn(totHechos) + '</b></td><td></td></tr></table><div id="pp-hechos"></div>'
+          : '<div class="meta">Todavía no hay pagos hechos.</div>') + '</div>';
     } else {
       var pe = CAJA.pedidos.filter(function (p) { return p.estado === 'Pendiente'; }), camino = CAJA.pedidos.filter(function (p) { return p.estado === 'Pedido'; }), he = CAJA.pedidos.filter(function (p) { return p.estado === 'Recibido'; }).slice(0, 40);
       var grupos = {};
@@ -596,6 +608,8 @@
   $('prov-lista').addEventListener('click', function (ev) {
     var ll = ev.target.closest('[data-llego]');
     if (ll) { ll.disabled = true; run('cajaRecibido', [K, [ll.dataset.llego], ''], function () { cargarProv(); }, null); return; }
+    var a2 = ev.target.closest('[data-arch2]');
+    if (a2) { ev.preventDefault(); var q = CAJA.pagos[Number(a2.dataset.arch2)]; run('cajaArchivo', [K, q.id, a2.dataset.c], function (r) { abrirArchivo(r, $('pp-hechos')); }, $('pp-hechos')); return; }
     var cf = ev.target.closest('[data-cfoto]');
     if (cf) { ev.preventDefault(); run('cajaCorteFoto', [K, cf.dataset.cfoto], function (r) { abrirArchivo(r, $('cfoto-v')); }, $('cfoto-v')); return; }
     var a = ev.target.closest('button[data-arch]');
