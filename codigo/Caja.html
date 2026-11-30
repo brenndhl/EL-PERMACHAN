@@ -63,6 +63,7 @@
       <div class="doble"><div><label>Importe ($)</label><input id="p-imp" inputmode="decimal" placeholder="0.00"></div>
         <div><label>Pagar antes del</label><input id="p-lim" type="date"></div></div>
       <label>Concepto</label><input id="p-con" placeholder="Ej. factura A-123, verdura de la semana">
+      <label>¿Qué es?</label><select id="p-tipo"><option value="Proveedor">Pago a un proveedor</option><option value="Compra de pedido">Compra de un pedido (ticket)</option></select>
       <label>¿Ya está pagado?</label><select id="p-est"><option value="Pendiente">No, que lo pague Brenda</option><option value="Pagado">Sí, ya está pagado (tengo el ticket)</option></select>
       <label>Foto del ticket o factura (opcional)</label><input id="p-adj" type="file" accept="image/*,application/pdf">
       <button class="grande" id="b-pago">Enviar a Brenda</button>
@@ -268,7 +269,7 @@
     var btn = this; msg('m-pago', '');
     leerArchivo($('p-adj'), function (adj) {
       if (adj === false) return msg('m-pago', 'El archivo pesa demasiado (máximo 8 MB).');
-      llamar('cajaNuevoPago', [K, { proveedor: $('p-prov').value, correo: $('p-correo').value, importe: $('p-imp').value, limite: $('p-lim').value, concepto: $('p-con').value, adjunto: adj, estado: $('p-est').value, cajera: cod() }],
+      llamar('cajaNuevoPago', [K, { proveedor: $('p-prov').value, correo: $('p-correo').value, importe: $('p-imp').value, limite: $('p-lim').value, concepto: $('p-con').value, adjunto: adj, estado: $('p-est').value, tipo: $('p-tipo').value, cajera: cod() }],
         function (r) {
           msg('m-pago', 'Listo: pago ' + r.id + ' enviado a Brenda.', 'ok');
           $('p-est').value = 'Pendiente'; ['p-prov', 'p-correo', 'p-imp', 'p-lim', 'p-con', 'p-adj'].forEach(function (id) { $(id).value = ''; }); cargar();

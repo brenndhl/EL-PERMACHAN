@@ -73,6 +73,7 @@
   <button class="seg seg-prov" data-s="prov" data-pp="pagos" style="display:none">💸 Pagos<span class="nb" id="nb-pagos" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="pedidos" style="display:none">📦 Pedidos<span class="nb" id="nb-pedidos" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="cortes" style="display:none">🧮 Cortes</button>
+  <button class="seg seg-prov" data-s="prov" data-pp="informe" style="display:none">📊 Informe</button>
   <button class="seg seg-prov" data-s="prov" data-pp="cajeras" style="display:none">👩 Cajeras</button>
   <button class="seg" data-s="resp">💬 Respuestas</button>
 </nav>
@@ -524,6 +525,7 @@
     ['pago', 'pedido', 'corte'].forEach(function (t) { $('nv-' + t).style.display = PV === t + 's' ? '' : 'none'; });
     if (VISTA_PREV !== PV) { $('nv-form').innerHTML = ''; VISTA_PREV = PV; }
     if (PV === 'cajeras') { pintarCajeras(); return; }
+    if (PV === 'informe') { pintarInforme(); return; }
     if (PV === 'cortes') {
       var cs = CAJA.cortes || { lista: [], mes: null }, mm = cs.mes || { dias: 0, tarjeta: 0, comision: 0, neto: 0, ventas: 0, gastos: 0, diferencia: 0 };
       var $f = mxn;
@@ -532,21 +534,31 @@
       $('prov-lista').innerHTML = '<div class="kpis">' + kpi($f(cs.saldo ? cs.saldo.total : 0), '💳 Dinero de tarjeta acumulado', false) + kpi($f(mm.tarjeta), 'Tarjeta este mes (' + mm.dias + ' días)', false) +
         kpi($f(mm.comision), 'Comisión Getnet este mes', false) + kpi($f(mm.neto), 'Llega a la cuenta este mes', false) + kpi('−' + $f(mm.pagos || 0), 'Pagos a proveedores este mes', false) +
         (mm.ventas ? kpi((mm.diferencia > 0 ? '+' : '') + $f(mm.diferencia), 'Diferencias de efectivo', Math.abs(mm.diferencia) >= 0.5) : '') + '</div>' +
-        '<div class="card form"><b>💳 Comprobar el saldo de la tarjeta (cada semana)</b><div class="meta">Mira en Santander cuánto hay hoy y escríbelo. El sistema calcula ahora <b>' + $f(cs.saldo ? cs.saldo.total : 0) + '</b> (lo que llega de los cortes menos los pagos a proveedores) y te dice si cuadra. Desde ahí sigue contando con el saldo real.</div>' +
-        '<div class="dos" style="grid-template-columns:2fr 1fr"><input id="sd-v" inputmode="decimal" placeholder="Saldo en Santander, ej. 25000"><button class="x-ok" id="sd-ok" style="border:0;border-radius:9px;font-weight:700">Comprobar</button></div>' +
+        '<div class="card form"><b>💳 Saldo de la cuenta de la tarjeta</b><div class="meta">Ahora el sistema calcula <b>' + $f(cs.saldo ? cs.saldo.total : 0) + '</b>: saldo de partida ' + $f(cs.saldo ? cs.saldo.inicial : 0) + ' (desde el ' + fb(cs.saldo ? cs.saldo.desde : '') + ') + lo que llega de los cortes − pagos. Detalle completo en «📊 Informe».</div>' +
+        '<label>Comprobar con Santander (cada semana)</label><div class="dos" style="grid-template-columns:2fr 1fr"><input id="sd-v" inputmode="decimal" placeholder="Saldo que ves hoy en Santander"><button class="x-ok" id="sd-ok" style="border:0;border-radius:9px;font-weight:700">Comprobar</button></div>' +
         '<input id="sd-n" placeholder="Nota (opcional), ej. retiré 5,000 para nómina" style="margin-top:6px"><div id="sd-r"></div>' +
+        '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Poner el saldo inicial con fecha</summary><div class="meta">Lo que había en la cuenta <b>al empezar</b> ese día. Desde esa fecha se suman los cortes y se restan los pagos.</div>' +
+        '<div class="dos"><div><label>Saldo inicial</label><input id="si-v" inputmode="decimal" value="' + (cs.saldo ? cs.saldo.inicial : '') + '"></div><div><label>Fecha</label><input id="si-f" type="date" value="' + esc(cs.saldo ? cs.saldo.desde : '') + '"></div></div>' +
+        '<div class="acc"><button class="x-em" id="si-ok">Guardar saldo inicial</button></div><div id="si-r"></div></details>' +
         ((cs.arqueos || []).length ? '<table class="ped" style="margin-top:8px"><tr><th>Fecha</th><th>Santander</th><th>Sistema</th><th>Diferencia</th></tr>' + cs.arqueos.map(function (a) {
           return '<tr><td>' + esc(a.fecha) + (a.nota ? '<div class="meta">' + esc(a.nota) + '</div>' : '') + '</td><td>' + $f(a.real) + '</td><td>' + (a.calculado === null ? '—' : $f(a.calculado)) + '</td><td>' +
             (a.diferencia === null ? 'inicio' : Math.abs(a.diferencia) < 1 ? '<span style="color:var(--ok)">✔ cuadra</span>' : '<b style="color:var(--no)">' + (a.diferencia > 0 ? 'sobran ' : 'faltan ') + $f(Math.abs(a.diferencia)) + '</b>') + '</td></tr>'; }).join('') + '</table>' : '') + '</div>' +
         '<div class="card form"><b>Comisión de Getnet (vuestro contrato)</b><div class="meta">Ahora: débito ' + ts.debito + ' %, crédito ' + ts.credito + ' %, + IVA ' + ts.iva + ' % sobre la comisión. Mira las tasas en tu contrato o estado de cuenta Getnet.</div>' +
         '<div class="dos"><div><label>Débito %</label><input id="tx-d" inputmode="decimal" value="' + ts.debito + '"></div><div><label>Crédito %</label><input id="tx-c" inputmode="decimal" value="' + ts.credito + '"></div></div>' +
         '<div class="acc"><button class="x-em" id="tx-ok">Guardar comisión</button></div><div id="tx-r"></div></div>' +
-        (cs.lista.length ? '<div class="card" style="overflow-x:auto"><table class="ped"><tr><th>Día</th><th>Débito</th><th>Crédito</th><th>Comisión</th><th>Llega</th><th>Pagos prov.</th><th>Queda</th><th>Efectivo</th></tr>' +
+        (cs.lista.length ? '<div class="card" style="overflow-x:auto"><table class="ped"><tr><th>Día</th><th>Débito</th><th>Crédito</th><th>Comisión</th><th>Debe llegar</th><th>Llegó en Santander</th><th>Pagos</th><th>Queda</th><th>Efectivo</th></tr>' +
           cs.lista.map(function (c) {
             var efe = c.contado === null ? '—' : (Math.abs(c.diferencia) < 0.5 ? '<span style="color:var(--ok)">✔ cuadra</span>' : '<b style="color:var(--no)">' + (c.diferencia > 0 ? '+' : '') + $f(c.diferencia) + '</b>');
             return '<tr><td><b>' + fb(c.fecha) + '</b>' + (c.foto ? ' <a href="#" data-cfoto="' + c.fecha + '">📷</a>' : '') + (c.notas || c.detalle ? '<div class="meta">' + esc([c.detalle, c.notas].filter(String).join(' · ')) + '</div>' : '') +
-              '</td><td>' + $f(c.debito) + '</td><td>' + $f(c.credito) + '</td><td>' + $f(c.comision) + '</td><td>' + $f(c.neto) + '</td><td>' + (c.pagos ? '<span title="' + esc(c.pagosDetalle) + '">−' + $f(c.pagos) + '</span>' : '—') + '</td><td><b>' + $f(c.queda) + '</b></td><td>' + efe + '</td></tr>';
+              '<div class="meta">' + esc(c.por) + (c.registrado ? ' · ' + esc(c.registrado) : '') + '</div></td><td>' + $f(c.debito) + '</td><td>' + $f(c.credito) + '</td><td>' + $f(c.comision) + '</td><td>' + $f(c.neto) + '</td><td style="white-space:nowrap">' +
+              (c.validado ? '<b>' + $f(c.real) + '</b> ✔' + (Math.abs(c.real - c.neto) >= 0.5 ? '<div class="meta" style="color:var(--no)">' + (c.real > c.neto ? '+' : '') + $f(c.real - c.neto) + ' vs calculado</div>' : '') + '<div class="meta">validado ' + esc(c.validadoEl) + '</div>'
+                : '<input class="vc-in" data-f="' + esc(c.fecha) + '" inputmode="decimal" placeholder="' + c.neto.toFixed(2) + '" style="width:100px;padding:6px"><button class="x-ok vc-ok" data-f="' + esc(c.fecha) + '" style="border:0;border-radius:6px;padding:6px 8px;margin-left:4px">✔</button>') +
+              '</td><td>' + (c.pagos ? '<span title="' + esc(c.pagosDetalle) + '">−' + $f(c.pagos) + '</span>' : '—') + '</td><td><b>' + $f(c.queda) + '</b></td><td>' + efe + '</td></tr>';
           }).join('') + '</table></div><div id="cfoto-v"></div>' : '<div class="card vacio">Todavía no hay cortes. Los llena la cajera al cerrar (Caja → 🧮 Corte), o tú con «＋ Corte».</div>');
+      $('si-ok').onclick = function () { run('panelSaldoInicial', [K, $('si-v').value, $('si-f').value], function (r) { $('si-r').innerHTML = '<div class="aviso ok">Guardado. Dinero de tarjeta ahora: ' + mxn(r.saldo.total) + '</div>'; setTimeout(cargarProv, 1500); }, $('si-r')); };
+      Array.prototype.forEach.call(document.querySelectorAll('.vc-ok'), function (b) { b.onclick = function () {
+        var inp = document.querySelector('.vc-in[data-f="' + b.dataset.f + '"]'); var v = inp.value || inp.placeholder; b.disabled = true;
+        run('panelValidarCorte', [K, b.dataset.f, v], function (r) { cargarProv(); }, $('cfoto-v')); }; });
       $('sd-ok').onclick = function () { run('panelSaldoTarjeta', [K, $('sd-v').value, $('sd-n').value], function (r) {
         var t = r.primera ? 'Saldo inicial guardado: ' + mxn(r.real) + '. A partir de ahora se va sumando y restando.' :
           (Math.abs(r.diferencia) < 1 ? '✔ Cuadra. Santander ' + mxn(r.real) + ' y el sistema ' + mxn(r.calculado) + '.' :
@@ -631,6 +643,34 @@
   });
 
   if (!DUENA) $('secs').insertAdjacentHTML('beforeend', '<span style="color:#cbbfa8;font-size:12px;width:100%;text-align:center">Acceso de contadora · Pagos y pedidos solo lo ve la administradora</span>');
+  function pintarInforme() {
+    $('prov-lista').innerHTML = '<div class="card">Cargando informe…</div>';
+    run('informeCaja', [K], function (r) {
+      var s = r.saldo, fb = function (f) { var q = String(f).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : f; };
+      var ultimo = (r.arqueos || []).filter(function (a) { return a.calculado !== null; })[0];
+      var fila = function (t, v, b) { return '<tr><td>' + t + '</td><td style="text-align:right;white-space:nowrap">' + (b ? '<b>' + v + '</b>' : v) + '</td></tr>'; };
+      $('prov-lista').innerHTML =
+        '<div class="card" style="border:2px solid var(--c)"><div class="nom">📊 Cuenta de la tarjeta · desde el ' + fb(s.desde) + ' hasta hoy</div><table class="ped">' +
+        fila('Saldo inicial (' + fb(s.desde) + ')', mxn(s.inicial)) +
+        fila('+ Entró por tarjeta · ' + s.cortes + ' cortes (' + s.validados + ' validados en Santander)', mxn(s.netos)) +
+        fila('− Pagos a proveedores', mxn(s.pagosProveedor)) +
+        fila('− Compras de pedidos (tickets)', mxn(s.pagosPedido)) +
+        fila('= Dinero en la tarjeta (sistema)', mxn(s.total), true) +
+        fila('Última comprobación con Santander', ultimo ? esc(ultimo.fecha) + ' · ' + mxn(ultimo.real) + ' · ' + (Math.abs(ultimo.diferencia) < 1 ? '✔ cuadró' : (ultimo.diferencia > 0 ? 'sobraban ' : 'faltaban ') + mxn(Math.abs(ultimo.diferencia))) : 'todavía no') +
+        fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + mxn(r.pendientes.total)) +
+        fila('Pedidos', r.pedidos.porPedir + ' por pedir · ' + r.pedidos.enCamino + ' en camino · ' + r.pedidos.recibidos + ' recibidos') + '</table>' +
+        (s.cortes > s.validados ? '<div class="aviso no" style="margin-top:8px">Hay ' + (s.cortes - s.validados) + ' cortes sin validar: confírmalos con lo que llegó a Santander en «🧮 Cortes».</div>' : '') + '</div>' +
+        '<div class="card" style="overflow-x:auto"><div class="nom">🧮 Cortes registrados</div>' + (r.cortes.length ? '<table class="ped"><tr><th>Día</th><th>Registró</th><th style="text-align:right">Debe llegar</th><th style="text-align:right">Llegó (Santander)</th></tr>' +
+          r.cortes.map(function (c) { return '<tr><td><b>' + fb(c.fecha) + '</b></td><td class="meta">' + esc(c.por) + '<br>' + esc(c.registrado) + '</td><td style="text-align:right">' + mxn(c.neto) + '</td><td style="text-align:right">' +
+            (c.validado ? '<b>' + mxn(c.real) + '</b> ✔' + (Math.abs(c.real - c.neto) >= 0.5 ? '<div class="meta" style="color:var(--no)">' + (c.real > c.neto ? '+' : '') + mxn(c.real - c.neto) + '</div>' : '') : '<span class="meta">sin validar</span>') + '</td></tr>'; }).join('') +
+          '<tr><td colspan="2"><b>Total que cuenta</b></td><td></td><td style="text-align:right"><b>' + mxn(s.netos) + '</b></td></tr></table>' : '<div class="meta">Sin cortes.</div>') + '</div>' +
+        '<div class="card" style="overflow-x:auto"><div class="nom">💸 Pagos hechos</div>' + (r.pagos.length ? '<table class="ped"><tr><th>Pagado</th><th>Tipo</th><th>Proveedor</th><th style="text-align:right">Importe</th></tr>' +
+          r.pagos.map(function (q) { return '<tr><td class="meta">' + esc(String(q.pagado).slice(0, 10)) + '</td><td><select class="pt-sel" data-id="' + esc(q.id) + '" style="padding:4px;font-size:13px"><option' + (q.tipo !== 'Compra de pedido' ? ' selected' : '') + '>Proveedor</option><option' + (q.tipo === 'Compra de pedido' ? ' selected' : '') + '>Compra de pedido</option></select></td><td><b>' + esc(q.proveedor) + '</b><div class="meta">' + esc(q.concepto || '') + (q.por ? ' · ' + esc(q.por) : '') + '</div></td><td style="text-align:right;white-space:nowrap">' + mxn(q.importe) + '</td></tr>'; }).join('') +
+          '<tr><td colspan="3"><b>Proveedores</b></td><td style="text-align:right"><b>' + mxn(s.pagosProveedor) + '</b></td></tr><tr><td colspan="3"><b>Compras de pedidos</b></td><td style="text-align:right"><b>' + mxn(s.pagosPedido) + '</b></td></tr>' +
+          '<tr><td colspan="3"><b>Total pagado</b></td><td style="text-align:right"><b>' + mxn(s.pagos) + '</b></td></tr></table>' : '<div class="meta">Sin pagos desde esa fecha.</div>') + '</div>';
+      Array.prototype.forEach.call(document.querySelectorAll('.pt-sel'), function (sel) { sel.onchange = function () { run('panelPagoTipo', [K, sel.dataset.id, sel.value], function () { pintarInforme(); }, null); }; });
+    }, $('prov-lista'));
+  }
   function pintarCajeras() {
     $('prov-lista').innerHTML = '<div class="card">Cargando…</div>';
     run('panelCajeras', [K], function (r) {
@@ -659,13 +699,13 @@
   $('nv-pago').onclick = function () {
     $('nv-form').innerHTML = '<div class="card form"><b>Nuevo pago a proveedor</b><label>Proveedor</label><input id="np-prov" list="dl-np"><datalist id="dl-np">' + provs() + '</datalist>' +
       '<label>Correo del proveedor</label><input id="np-correo" type="email"><div class="dos"><div><label>Importe ($)</label><input id="np-imp" inputmode="decimal"></div>' +
-      '<div><label>Pagar antes del</label><input id="np-lim" type="date"></div></div><label>Concepto</label><input id="np-con"><label>Estado</label><select id="np-est"><option value="Pendiente">Pendiente de pagar</option><option value="Pagado">Ya está pagado</option></select><label>Factura o nota (opcional)</label><input id="np-adj" type="file" accept="image/*,application/pdf">' +
+      '<div><label>Pagar antes del</label><input id="np-lim" type="date"></div></div><label>Concepto</label><input id="np-con"><label>Estado</label><select id="np-est"><option value="Pendiente">Pendiente de pagar</option><option value="Pagado">Ya está pagado</option></select><label>Tipo</label><select id="np-tipo"><option>Proveedor</option><option>Compra de pedido</option></select><label>Factura o nota (opcional)</label><input id="np-adj" type="file" accept="image/*,application/pdf">' +
       '<div class="acc"><button class="x-ok" id="np-ok">Guardar pago</button><button class="x-re" onclick="document.getElementById(\'nv-form\').innerHTML=\'\'">Cancelar</button></div><div id="np-r"></div></div>';
     $('np-prov').onchange = function () { var x = (CAJA.proveedores || []).filter(function (p) { return p[0] === $('np-prov').value; })[0]; if (x && x[1] && !$('np-correo').value) $('np-correo').value = x[1]; };
     $('np-ok').onclick = function () {
       var b = this; b.disabled = true;
       leerArchivo($('np-adj'), function (adj) {
-        run('cajaNuevoPago', [K, { proveedor: $('np-prov').value, correo: $('np-correo').value, importe: $('np-imp').value, limite: $('np-lim').value, concepto: $('np-con').value, adjunto: adj, estado: $('np-est').value }],
+        run('cajaNuevoPago', [K, { proveedor: $('np-prov').value, correo: $('np-correo').value, importe: $('np-imp').value, limite: $('np-lim').value, concepto: $('np-con').value, adjunto: adj, estado: $('np-est').value, tipo: $('np-tipo').value }],
           function (r) { $('nv-form').innerHTML = '<div class="aviso ok">Pago ' + esc(r.id) + ' guardado.</div>'; PV = 'pagos'; cargarProv(); }, $('np-r'));
         setTimeout(function () { b.disabled = false; }, 1500);
       });
