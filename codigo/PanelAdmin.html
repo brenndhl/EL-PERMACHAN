@@ -650,6 +650,9 @@
       var ultimo = (r.arqueos || []).filter(function (a) { return a.calculado !== null; })[0];
       var fila = function (t, v, b) { return '<tr><td>' + t + '</td><td style="text-align:right;white-space:nowrap">' + (b ? '<b>' + v + '</b>' : v) + '</td></tr>'; };
       $('prov-lista').innerHTML =
+        '<div class="card form"><b>📄 Compartir este informe en PDF</b><div class="acc" style="margin-top:6px"><button class="x-em" id="ipdf-d">⬇️ Descargar PDF</button></div>' +
+        '<label>O mándalo por correo (por ejemplo a tu jefe)</label><div class="dos" style="grid-template-columns:2fr 1fr"><input id="ipdf-c" type="email" placeholder="correo@ejemplo.com"><button class="x-ok" id="ipdf-e" style="border:0;border-radius:9px;font-weight:700">✉️ Enviar</button></div>' +
+        '<input id="ipdf-n" placeholder="Mensaje (opcional)" style="margin-top:6px"><div id="ipdf-r"></div></div>' +
         '<div class="card" style="border:2px solid var(--c)"><div class="nom">📊 Cuenta de la tarjeta · desde el ' + fb(s.desde) + ' hasta hoy</div><table class="ped">' +
         fila('Saldo inicial (' + fb(s.desde) + ')', mxn(s.inicial)) +
         fila('+ Entró por tarjeta · ' + s.cortes + ' cortes (' + s.validados + ' validados en Santander)', mxn(s.netos)) +
@@ -668,6 +671,26 @@
           r.pagos.map(function (q) { return '<tr><td class="meta">' + esc(String(q.pagado).slice(0, 10)) + '</td><td><select class="pt-sel" data-id="' + esc(q.id) + '" style="padding:4px;font-size:13px"><option' + (q.tipo !== 'Compra de pedido' ? ' selected' : '') + '>Proveedor</option><option' + (q.tipo === 'Compra de pedido' ? ' selected' : '') + '>Compra de pedido</option></select></td><td><b>' + esc(q.proveedor) + '</b><div class="meta">' + esc(q.concepto || '') + (q.por ? ' · ' + esc(q.por) : '') + '</div></td><td style="text-align:right;white-space:nowrap">' + mxn(q.importe) + '</td></tr>'; }).join('') +
           '<tr><td colspan="3"><b>Proveedores</b></td><td style="text-align:right"><b>' + mxn(s.pagosProveedor) + '</b></td></tr><tr><td colspan="3"><b>Compras de pedidos</b></td><td style="text-align:right"><b>' + mxn(s.pagosPedido) + '</b></td></tr>' +
           '<tr><td colspan="3"><b>Total pagado</b></td><td style="text-align:right"><b>' + mxn(s.pagos) + '</b></td></tr></table>' : '<div class="meta">Sin pagos desde esa fecha.</div>') + '</div>';
+      try { var gc = localStorage.getItem('ep_jefe'); if (gc) $('ipdf-c').value = gc; } catch (e) {}
+      $('ipdf-d').onclick = function () {
+        var b = this; b.disabled = true; b.textContent = 'Preparando PDF…';
+        run('informeCajaPdf', [K], function (x) {
+          b.disabled = false; b.textContent = '⬇️ Descargar PDF';
+          var bin = atob(x.b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          var blob = new Blob([u8], { type: 'application/pdf' }), url = URL.createObjectURL(blob);
+          var file = null; try { file = new File([blob], x.nombre, { type: 'application/pdf' }); } catch (e) {}
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: 'Informe de caja' }).catch(function () {});
+          } else { var a = document.createElement('a'); a.href = url; a.download = x.nombre; document.body.appendChild(a); a.click(); a.remove(); }
+          $('ipdf-r').innerHTML = '<div class="aviso ok">PDF listo: <b>' + esc(x.nombre) + '</b>. Si no se abrió, <a href="' + url + '" download="' + esc(x.nombre) + '" target="_blank">tócalo aquí</a> o mándalo por correo.</div>';
+        }, $('ipdf-r'));
+      };
+      $('ipdf-e').onclick = function () {
+        var b = this, c = $('ipdf-c').value.trim(); b.disabled = true;
+        try { localStorage.setItem('ep_jefe', c); } catch (e) {}
+        run('informeCajaEnviar', [K, c, $('ipdf-n').value], function (x) { b.disabled = false; $('ipdf-r').innerHTML = '<div class="aviso ok">✅ Enviado a ' + esc(x.enviado) + ' con el PDF adjunto.</div>'; }, $('ipdf-r'));
+        setTimeout(function () { b.disabled = false; }, 8000);
+      };
       Array.prototype.forEach.call(document.querySelectorAll('.pt-sel'), function (sel) { sel.onchange = function () { run('panelPagoTipo', [K, sel.dataset.id, sel.value], function () { pintarInforme(); }, null); }; });
     }, $('prov-lista'));
   }
