@@ -812,6 +812,17 @@ function panelValidarCorte(k, fecha, real) {
   return { ok: false, error: 'No encuentro el corte de ese día.' };
 }
 
+/** Deshacer la validación de un corte (vuelve a contar lo que calculó la caja). */
+function panelQuitarValidacion(k, fecha) {
+  if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
+  const sh = hojaCortes_(), v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) if (v[i][0] instanceof Date && ymd_(v[i][0]) === String(fecha)) {
+    actualizarFila_(sh, COL_CORTES, i + 1, { 'Llegó en Santander': '', 'Validado el': '' });
+    return { ok: true, saldo: saldoTarjeta_().total };
+  }
+  return { ok: false, error: 'No encuentro el corte de ese día.' };
+}
+
 function panelPagoTipo(k, id, tipo) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
   if (TIPOS_PAGO_.indexOf(tipo) < 0) return { ok: false, error: 'Tipo no válido.' };

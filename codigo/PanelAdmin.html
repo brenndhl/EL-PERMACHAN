@@ -551,14 +551,11 @@
             var efe = c.contado === null ? '—' : (Math.abs(c.diferencia) < 0.5 ? '<span style="color:var(--ok)">✔ cuadra</span>' : '<b style="color:var(--no)">' + (c.diferencia > 0 ? '+' : '') + $f(c.diferencia) + '</b>');
             return '<tr><td><b>' + fb(c.fecha) + '</b>' + (c.foto ? ' <a href="#" data-cfoto="' + c.fecha + '">📷</a>' : '') + (c.notas || c.detalle ? '<div class="meta">' + esc([c.detalle, c.notas].filter(String).join(' · ')) + '</div>' : '') +
               '<div class="meta">' + esc(c.por) + (c.registrado ? ' · ' + esc(c.registrado) : '') + '</div></td><td>' + $f(c.debito) + '</td><td>' + $f(c.credito) + '</td><td>' + $f(c.comision) + '</td><td>' + $f(c.neto) + '</td><td style="white-space:nowrap">' +
-              (c.validado ? '<b>' + $f(c.real) + '</b> ✔' + (Math.abs(c.real - c.neto) >= 0.5 ? '<div class="meta" style="color:var(--no)">' + (c.real > c.neto ? '+' : '') + $f(c.real - c.neto) + ' vs calculado</div>' : '') + '<div class="meta">validado ' + esc(c.validadoEl) + '</div>'
-                : '<input class="vc-in" data-f="' + esc(c.fecha) + '" inputmode="decimal" placeholder="' + c.neto.toFixed(2) + '" style="width:100px;padding:6px"><button class="x-ok vc-ok" data-f="' + esc(c.fecha) + '" style="border:0;border-radius:6px;padding:6px 8px;margin-left:4px">✔</button>') +
+              celdaValidar(c, $f) +
               '</td><td>' + (c.pagos ? '<span title="' + esc(c.pagosDetalle) + '">−' + $f(c.pagos) + '</span>' : '—') + '</td><td><b>' + $f(c.queda) + '</b></td><td>' + efe + '</td></tr>';
           }).join('') + '</table></div><div id="cfoto-v"></div>' : '<div class="card vacio">Todavía no hay cortes. Los llena la cajera al cerrar (Caja → 🧮 Corte), o tú con «＋ Corte».</div>');
       $('si-ok').onclick = function () { run('panelSaldoInicial', [K, $('si-v').value, $('si-f').value], function (r) { $('si-r').innerHTML = '<div class="aviso ok">Guardado. Dinero de tarjeta ahora: ' + mxn(r.saldo.total) + '</div>'; setTimeout(cargarProv, 1500); }, $('si-r')); };
-      Array.prototype.forEach.call(document.querySelectorAll('.vc-ok'), function (b) { b.onclick = function () {
-        var inp = document.querySelector('.vc-in[data-f="' + b.dataset.f + '"]'); var v = inp.value || inp.placeholder; b.disabled = true;
-        run('panelValidarCorte', [K, b.dataset.f, v], function (r) { cargarProv(); }, $('cfoto-v')); }; });
+      engancharValidar(cargarProv, $('cfoto-v'));
       $('sd-ok').onclick = function () { run('panelSaldoTarjeta', [K, $('sd-v').value, $('sd-n').value], function (r) {
         var t = r.primera ? 'Saldo inicial guardado: ' + mxn(r.real) + '. A partir de ahora se va sumando y restando.' :
           (Math.abs(r.diferencia) < 1 ? '✔ Cuadra. Santander ' + mxn(r.real) + ' y el sistema ' + mxn(r.calculado) + '.' :
@@ -643,6 +640,30 @@
   });
 
   if (!DUENA) $('secs').insertAdjacentHTML('beforeend', '<span style="color:#cbbfa8;font-size:12px;width:100%;text-align:center">Acceso de contadora · Pagos y pedidos solo lo ve la administradora</span>');
+  /* Celda «Llegó en Santander»: validar, corregir o quitar la validación */
+  function celdaValidar(c, fm) {
+    var f = esc(c.fecha), editor = function (val, conQuitar) {
+      return '<input class="vc-in" data-f="' + f + '" inputmode="decimal" value="' + val + '" placeholder="' + c.neto.toFixed(2) + '" style="width:100px;padding:6px">' +
+        '<button class="x-ok vc-ok" data-f="' + f + '" style="border:0;border-radius:6px;padding:6px 8px;margin-left:4px">✔</button>' +
+        (conQuitar ? '<div><a href="#" class="vc-quitar meta" data-f="' + f + '">Quitar validación</a></div>' : '');
+    };
+    if (!c.validado) return editor('', false);
+    return '<div class="vc-ver" data-f="' + f + '"><b>' + fm(c.real) + '</b> ✔' +
+      (Math.abs(c.real - c.neto) >= 0.5 ? '<div class="meta" style="color:var(--no)">' + (c.real > c.neto ? '+' : '') + fm(c.real - c.neto) + ' vs calculado</div>' : '') +
+      '<div class="meta">validado ' + esc(c.validadoEl) + '</div><a href="#" class="vc-edit" data-f="' + f + '" style="font-size:13px">✏️ Corregir</a></div>' +
+      '<div class="vc-form" data-f="' + f + '" style="display:none">' + editor(c.real.toFixed(2), true) + '</div>';
+  }
+  function engancharValidar(recargar, cont) {
+    var q = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+    q('.vc-edit').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault();
+      document.querySelector('.vc-ver[data-f="' + a.dataset.f + '"]').style.display = 'none';
+      var fo = document.querySelector('.vc-form[data-f="' + a.dataset.f + '"]'); fo.style.display = ''; fo.querySelector('input').focus(); }; });
+    q('.vc-ok').forEach(function (b) { b.onclick = function () {
+      var inp = document.querySelector('.vc-in[data-f="' + b.dataset.f + '"]'); var v = inp.value || inp.placeholder; b.disabled = true;
+      run('panelValidarCorte', [K, b.dataset.f, v], function () { recargar(); }, cont); setTimeout(function () { b.disabled = false; }, 6000); }; });
+    q('.vc-quitar').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault();
+      run('panelQuitarValidacion', [K, a.dataset.f], function () { recargar(); }, cont); }; });
+  }
   function pintarInforme() {
     $('prov-lista').innerHTML = '<div class="card">Cargando informe…</div>';
     run('informeCaja', [K], function (r) {
@@ -665,12 +686,13 @@
         (s.cortes > s.validados ? '<div class="aviso no" style="margin-top:8px">Hay ' + (s.cortes - s.validados) + ' cortes sin validar: confírmalos con lo que llegó a Santander en «🧮 Cortes».</div>' : '') + '</div>' +
         '<div class="card" style="overflow-x:auto"><div class="nom">🧮 Cortes registrados</div>' + (r.cortes.length ? '<table class="ped"><tr><th>Día</th><th>Registró</th><th style="text-align:right">Debe llegar</th><th style="text-align:right">Llegó (Santander)</th></tr>' +
           r.cortes.map(function (c) { return '<tr><td><b>' + fb(c.fecha) + '</b></td><td class="meta">' + esc(c.por) + '<br>' + esc(c.registrado) + '</td><td style="text-align:right">' + mxn(c.neto) + '</td><td style="text-align:right">' +
-            (c.validado ? '<b>' + mxn(c.real) + '</b> ✔' + (Math.abs(c.real - c.neto) >= 0.5 ? '<div class="meta" style="color:var(--no)">' + (c.real > c.neto ? '+' : '') + mxn(c.real - c.neto) + '</div>' : '') : '<span class="meta">sin validar</span>') + '</td></tr>'; }).join('') +
-          '<tr><td colspan="2"><b>Total que cuenta</b></td><td></td><td style="text-align:right"><b>' + mxn(s.netos) + '</b></td></tr></table>' : '<div class="meta">Sin cortes.</div>') + '</div>' +
+            celdaValidar(c, mxn) + '</td></tr>'; }).join('') +
+          '<tr><td colspan="2"><b>Total que cuenta</b></td><td></td><td style="text-align:right"><b>' + mxn(s.netos) + '</b></td></tr></table><div id="inf-vc"></div>' : '<div class="meta">Sin cortes.</div>') + '</div>' +
         '<div class="card" style="overflow-x:auto"><div class="nom">💸 Pagos hechos</div>' + (r.pagos.length ? '<table class="ped"><tr><th>Pagado</th><th>Tipo</th><th>Proveedor</th><th style="text-align:right">Importe</th></tr>' +
           r.pagos.map(function (q) { return '<tr><td class="meta">' + esc(String(q.pagado).slice(0, 10)) + '</td><td><select class="pt-sel" data-id="' + esc(q.id) + '" style="padding:4px;font-size:13px"><option' + (q.tipo !== 'Compra de pedido' ? ' selected' : '') + '>Proveedor</option><option' + (q.tipo === 'Compra de pedido' ? ' selected' : '') + '>Compra de pedido</option></select></td><td><b>' + esc(q.proveedor) + '</b><div class="meta">' + esc(q.concepto || '') + (q.por ? ' · ' + esc(q.por) : '') + '</div></td><td style="text-align:right;white-space:nowrap">' + mxn(q.importe) + '</td></tr>'; }).join('') +
           '<tr><td colspan="3"><b>Proveedores</b></td><td style="text-align:right"><b>' + mxn(s.pagosProveedor) + '</b></td></tr><tr><td colspan="3"><b>Compras de pedidos</b></td><td style="text-align:right"><b>' + mxn(s.pagosPedido) + '</b></td></tr>' +
           '<tr><td colspan="3"><b>Total pagado</b></td><td style="text-align:right"><b>' + mxn(s.pagos) + '</b></td></tr></table>' : '<div class="meta">Sin pagos desde esa fecha.</div>') + '</div>';
+      engancharValidar(pintarInforme, $('inf-vc'));
       try { var gc = localStorage.getItem('ep_jefe'); if (gc) $('ipdf-c').value = gc; } catch (e) {}
       $('ipdf-d').onclick = function () {
         var b = this; b.disabled = true; b.textContent = 'Preparando PDF…';
