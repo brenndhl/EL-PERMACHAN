@@ -176,7 +176,7 @@ function clienteGuardarDatos(token, n) {
     nuevos['Revisión'] = 'Pendiente de revisar';
     nuevos['Última actualización'] = hoy;
     setCliente_(c.fila, nuevos);
-    enviarCorreo_(cfg_().CORREOS_AVISO, 'Datos fiscales actualizados desde la app — ' + rfc,
+    enviarCorreo_(CORREO_CONTACTO_APPS_, 'Datos fiscales actualizados desde la app — ' + rfc,
       '<p>El cliente <b>' + esc_(rfc) + '</b> (' + esc_(emailDeToken_(token)) + ') ha actualizado: ' +
       esc_(cambios.map(ch => ch[0]).join(', ')) + '. Revísalo en el panel (Clientes) o en la hoja <i>Cambios</i>.</p>');
     return { ok: true, mensaje: 'Datos guardados. Los revisaremos antes de tu próxima factura.' };
@@ -403,7 +403,7 @@ function cajaNuevoPago(k, p) {
   try {
     const id = sigId_('SIG_PAGOPROV', 'P-');
     const lim = fechaDe_(p.limite);
-    const yaPagado = p.estado === 'Pagado' && esDuena_(k);
+    const yaPagado = p.estado === 'Pagado';
     agregarFila_(hojaPagoProv_(), COL_PAGOPROV, { 'ID': id, 'Fecha solicitud': new Date(), 'Proveedor': prov,
       'Correo proveedor': String(p.correo || '').trim().toLowerCase(), 'Concepto': String(p.concepto || '').trim().slice(0, 300), 'Importe': imp,
       'Fecha límite': lim || '', 'Adjunto': guardarAdjuntoCaja_(p.adjunto, 'pago_' + id), 'Solicitado por': quien,
@@ -515,10 +515,14 @@ function cajaArchivo(k, id, cual) {
 /** 9:00 diario: pagos pendientes. Lunes: pedidos pendientes de la semana. Correo a la administradora. */
 function resumenCaja() {
   const pagos = leerTabla_(hojaPagoProv_()).filter(r => r['ID'] && r['Estado'] !== 'Pagado');
-  const pedidos = leerTabla_(hojaPedidos_()).filter(r => r['ID'] && r['Estado'] !== 'Pedido');
+  const pedidos = leerTabla_(hojaPedidos_()).filter(r => r['ID'] && r['Estado'] === 'Pendiente');
   const lunes = new Date().getDay() === 1;
-  if (!pagos.length && !(lunes && pedidos.length)) return 'Nada pendiente';
-  let html = '';
+  let ultimoArqueo = 0;
+  try { leerTabla_(hojaArqueos_()).forEach(r => { if (r['Fecha'] instanceof Date) ultimoArqueo = Math.max(ultimoArqueo, r['Fecha'].getTime()); }); } catch (err) { /* sin hoja */ }
+  const tocaArqueo = lunes && Date.now() - ultimoArqueo > 5 * 86400000;
+  if (!pagos.length && !(lunes && pedidos.length) && !tocaArqueo) return 'Nada pendiente';
+  let html = tocaArqueo ? '<p style="font-size:16px">💳 <b>Toca comprobar el saldo de la tarjeta.</b> Mira en Santander cuánto hay y escríbelo en la app: Administración → 🧮 Cortes → «Comprobar el saldo». ' +
+    'Ahora el sistema calcula <b>$' + saldoTarjeta_().total.toFixed(2) + '</b>.</p>' : '';
   if (pagos.length) html += '<h3>Pagos a proveedores pendientes (' + pagos.length + ')</h3><table border="1" cellpadding="6" style="border-collapse:collapse">' +
     pagos.map(r => '<tr><td>' + esc_(r['ID']) + '</td><td>' + esc_(r['Proveedor']) + '</td><td>$' + (Number(r['Importe']) || 0).toFixed(2) + '</td><td>' +
       esc_(r['Concepto']) + '</td><td>' + (r['Fecha límite'] ? 'antes del ' + fmtFecha_(r['Fecha límite']) : '') + '</td></tr>').join('') + '</table>';
@@ -597,7 +601,7 @@ function recordarComplementos() {
   const faltan = leerTabla_(hojaPagos_()).filter(p => p['ID'] && !compl[String(p['ID'])] && p['Marcado el'] instanceof Date && p['Marcado el'].getTime() < limite && p['Marcado el'].getTime() > desde);
   if (!faltan.length) return 'Nada pendiente';
   const tz = Session.getScriptTimeZone();
-  enviarCorreo_(correoContadora_(), 'Complementos de pago pendientes (' + faltan.length + ') — ' + cfg_().NOMBRE_NEGOCIO,
+  enviarCorreo_(CORREO_CONTACTO_APPS_, 'Complementos de pago pendientes (' + faltan.length + ') — ' + cfg_().NOMBRE_NEGOCIO,
     '<p>Hola, faltan estos <b>complementos de pago</b>. Súbelos igual que las facturas: en la carpeta de siempre, dentro de una carpeta con el <b>número de solicitud</b>.</p>' +
     '<table border="1" cellpadding="6" style="border-collapse:collapse"><tr><th>Carpeta</th><th>Cliente</th><th>RFC</th><th>Factura</th><th>Pagada el</th></tr>' +
     faltan.map(p => '<tr><td><b>' + esc_(String(p['ID']).replace(/^S-0*/, '')) + '</b></td><td>' + esc_(p['Cliente']) + '</td><td>' + esc_(p['RFC']) + '</td><td>' +
@@ -674,7 +678,10 @@ function cajaCorte(k, c) {
     const t = tasasGetnet_();
     const filasCorreo = [['Débito', m(v.deb)], ['Crédito', m(v.cred)], ['Total tarjeta', '<b>' + m(tarjeta) + '</b>'],
       ['− Comisión Getnet + IVA', m(comision) + ' <small>(débito ' + t.debito + ' %, crédito ' + t.credito + ' %, IVA ' + t.iva + ' %)</small>'],
-      ['= Llega a la cuenta', '<b>' + m(neto) + '</b>'], ['Dinero de tarjeta acumulado', '<b>' + m(saldo.total) + '</b>']];
+      ['= Llega a la cuenta', '<b>' + m(neto) + '</b>']];
+    const pdia = pagosPorDia_()[clave];
+    if (pdia) filasCorreo.push(['− Pagos a proveedores del día', m(pdia.total) + ' <small>(' + esc_(pdia.lista.join(', ')) + ')</small>'], ['= Queda del día', '<b>' + m(neto - pdia.total) + '</b>']);
+    filasCorreo.push(['Dinero de tarjeta acumulado', '<b>' + m(saldo.total) + '</b>']);
     if (v.ventas > 0) filasCorreo.push(['Ventas totales', m(v.ventas)], ['Efectivo esperado', m(esperado)]);
     if (hayEfectivo) filasCorreo.push(['Efectivo contado', m(v.contado)], ['Diferencia', '<b style="color:' + (Math.abs(dif) < 0.5 ? '#1e6b3a' : '#b3261e') + '">' + (dif > 0 ? '+' : '') + m(dif) + '</b>']);
     if (fila['Notas']) filasCorreo.push(['Notas', esc_(fila['Notas'])]);
@@ -683,7 +690,7 @@ function cajaCorte(k, c) {
       '<table border="1" cellpadding="6" style="border-collapse:collapse">' + filasCorreo.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>' +
       (n > 0 ? '<p>(Es una corrección de un corte que ya estaba guardado.)</p>' : ''));
     actividad_(quien, n > 0 ? 'Corte corregido' : 'Corte', clave + ' · tarjeta $' + tarjeta.toFixed(2));
-    return { ok: true, tarjeta: tarjeta, comision: comision, neto: neto, saldo: saldo.total, esperado: esperado, diferencia: dif, corregido: n > 0 };
+    return { ok: true, tarjeta: tarjeta, comision: comision, neto: neto, pagos: pdia ? pdia.total : 0, saldo: saldo.total, esperado: esperado, diferencia: dif, corregido: n > 0 };
   } finally { lock.releaseLock(); }
 }
 
@@ -691,17 +698,35 @@ function cajaCorte(k, c) {
 function saldoTarjeta_() {
   const ini = num_(cfg_().SALDO_TARJETA_INICIAL);
   const netos = leerTabla_(hojaCortes_()).reduce((a, r) => a + num_(r['Neto tarjeta']), 0);
-  return { inicial: ini, total: r2_(ini + netos) };
+  const pagos = pagosPagados_().reduce((a, p) => a + p.importe, 0);
+  return { inicial: ini, netos: r2_(netos), pagos: r2_(pagos), total: r2_(ini + netos - pagos) };
+}
+
+/** Pagos a proveedores ya pagados (salen de la cuenta de la tarjeta), con su día de pago. */
+function pagosPagados_() {
+  return leerTabla_(hojaPagoProv_()).filter(r => r['ID'] && r['Estado'] === 'Pagado')
+    .map(r => ({ dia: r['Fecha pago'] instanceof Date ? ymd_(r['Fecha pago']) : (r['Fecha solicitud'] instanceof Date ? ymd_(r['Fecha solicitud']) : ''),
+      importe: num_(r['Importe']), proveedor: r['Proveedor'], concepto: r['Concepto'] }));
+}
+function pagosPorDia_() {
+  const m = {};
+  pagosPagados_().forEach(p => { if (!p.dia) return; (m[p.dia] = m[p.dia] || { total: 0, n: 0, lista: [] }); m[p.dia].total = r2_(m[p.dia].total + p.importe); m[p.dia].n++; m[p.dia].lista.push(p.proveedor + ' ' + p.importe.toFixed(2)); });
+  return m;
 }
 
 /** Cortes recientes, resumen del mes y dinero de tarjeta acumulado (para Caja y para el panel). */
 function cortesDatos_() {
   const filas = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date).sort((a, b) => b['Fecha'].getTime() - a['Fecha'].getTime());
   const mes = ymd_(new Date()).slice(0, 7);
-  const delMes = filas.filter(r => ymd_(r['Fecha']).slice(0, 7) === mes).map(corteFila_);
+  const pd = pagosPorDia_();
+  const conPagos = c => { const p = pd[c.fecha]; c.pagos = p ? p.total : 0; c.pagosDetalle = p ? p.lista.join(', ') : ''; c.queda = r2_(c.neto - c.pagos); return c; };
+  const delMes = filas.filter(r => ymd_(r['Fecha']).slice(0, 7) === mes).map(corteFila_).map(conPagos);
   const sum = key => r2_(delMes.reduce((a, x) => a + (Number(x[key]) || 0), 0));
-  return { lista: filas.slice(0, 62).map(corteFila_), tasas: tasasGetnet_(), saldo: saldoTarjeta_(),
-    mes: { dias: delMes.length, tarjeta: sum('tarjeta'), comision: sum('comision'), neto: sum('neto'), ventas: sum('ventas'), gastos: sum('gastos'), diferencia: sum('diferencia') } };
+  const hoyP = pd[ymd_(new Date())];
+  let arq = []; try { arq = arqueos_(); } catch (err) { arq = []; }
+  return { lista: filas.slice(0, 62).map(corteFila_).map(conPagos), tasas: tasasGetnet_(), saldo: saldoTarjeta_(), pagosHoy: hoyP ? hoyP.total : 0, arqueos: arq, pagosHoyDetalle: hoyP ? hoyP.lista.join(', ') : '',
+    mes: { dias: delMes.length, tarjeta: sum('tarjeta'), comision: sum('comision'), neto: sum('neto'), ventas: sum('ventas'), gastos: sum('gastos'), diferencia: sum('diferencia'),
+      pagos: r2_(Object.keys(pd).filter(d => d.slice(0, 7) === mes).reduce((a, d) => a + pd[d].total, 0)) } };
 }
 
 /** Vista previa del cálculo (para la pantalla, sin guardar). */
@@ -721,13 +746,31 @@ function cajaCorteFoto(k, fecha) {
 const HORA_AVISO_CORTE_ = 17;   // 5 de la tarde (hora de México): recordatorio del corte (se cierra a las 5:30)
 
 /** La administradora escribe cuánto hay HOY en la cuenta de la tarjeta; desde ahí se va sumando cada corte. */
-function panelSaldoTarjeta(k, saldoHoy) {
+const COL_ARQUEOS = ['Fecha', 'Saldo en el banco', 'Saldo según el sistema', 'Diferencia', 'Nota'];
+function hojaArqueos_() { return hojaCon_('Arqueos tarjeta', COL_ARQUEOS); }
+
+/** Cada semana la administradora escribe el saldo real de la cuenta de la tarjeta (Santander).
+ *  Se compara con lo que calcula el sistema (saldo anterior + lo que llega de los cortes − pagos a proveedores),
+ *  se guarda la diferencia y desde ahí se sigue contando con el saldo real. */
+function panelSaldoTarjeta(k, saldoHoy, nota) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
+  if (String(saldoHoy == null ? '' : saldoHoy).trim() === '') return { ok: false, error: 'Escribe el saldo que ves en Santander.' };
   const s = num_(saldoHoy);
-  if (String(saldoHoy).trim() === '') return { ok: false, error: 'Escribe el saldo.' };
+  const primera = String(cfg_().SALDO_TARJETA_INICIAL || '').trim() === '';
+  const calculado = saldoTarjeta_().total;
+  const dif = primera ? 0 : r2_(s - calculado);
+  agregarFila_(hojaArqueos_(), COL_ARQUEOS, { 'Fecha': new Date(), 'Saldo en el banco': s, 'Saldo según el sistema': primera ? '' : calculado,
+    'Diferencia': primera ? '' : dif, 'Nota': String(nota || (primera ? 'Saldo inicial' : '')).slice(0, 200) });
   const netos = leerTabla_(hojaCortes_()).reduce((a, r) => a + num_(r['Neto tarjeta']), 0);
-  setConfig_('SALDO_TARJETA_INICIAL', r2_(s - netos));
-  return { ok: true, saldo: saldoTarjeta_().total };
+  const pagos = pagosPagados_().reduce((a, p) => a + p.importe, 0);
+  setConfig_('SALDO_TARJETA_INICIAL', r2_(s - netos + pagos));
+  return { ok: true, primera: primera, real: s, calculado: calculado, diferencia: dif, saldo: saldoTarjeta_().total, historial: arqueos_() };
+}
+
+function arqueos_() {
+  return leerTabla_(hojaArqueos_()).filter(r => r['Fecha'] instanceof Date).reverse().slice(0, 12).map(r => ({
+    fecha: fmtFecha_(r['Fecha']), real: num_(r['Saldo en el banco']), calculado: r['Saldo según el sistema'] === '' ? null : num_(r['Saldo según el sistema']),
+    diferencia: r['Diferencia'] === '' ? null : num_(r['Diferencia']), nota: r['Nota'] || '' }));
 }
 
 /** Comisiones de vuestro contrato Getnet (en %). */

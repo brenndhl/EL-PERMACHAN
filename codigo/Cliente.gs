@@ -418,7 +418,7 @@ function aRevisar_(g, revisar, base, motivo) {
   if (g.carpeta) g.carpeta.moveTo(revisar);
   else { if (g.pdf) g.pdf.moveTo(revisar); if (g.xml) g.xml.moveTo(revisar); }
   const nombres = (g.carpeta ? 'la carpeta ' + g.carpeta.getName() + ': ' : '') + [g.pdf && g.pdf.getName(), g.xml && g.xml.getName()].filter(Boolean).join(' y ');
-  enviarCorreo_(cfg_().CORREOS_AVISO, 'Factura por revisar: ' + nombres,
+  enviarCorreo_((typeof CORREO_CONTACTO_APPS_ !== 'undefined' ? CORREO_CONTACTO_APPS_ : 'elpermachan@gmail.com'), 'Factura por revisar: ' + nombres,
     '<p>No pude asociar <b>' + esc_(nombres) + '</b> a ninguna solicitud.</p><p><b>Motivo:</b> ' + esc_(motivo) + '</p>' +
     '<p>Están en la subcarpeta <i>Revisar</i>. Revisa el número de solicitud (la carpeta debe llamarse solo con el número, por ejemplo <b>597</b>) ' +
     'y vuelve a moverla a la carpeta principal; se procesa sola en unos minutos.</p>');

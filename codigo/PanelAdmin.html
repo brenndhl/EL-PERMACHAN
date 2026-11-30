@@ -530,20 +530,28 @@
       var fb = function (f) { var q = String(f).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : f; };
       var ts = cs.tasas || {};
       $('prov-lista').innerHTML = '<div class="kpis">' + kpi($f(cs.saldo ? cs.saldo.total : 0), '💳 Dinero de tarjeta acumulado', false) + kpi($f(mm.tarjeta), 'Tarjeta este mes (' + mm.dias + ' días)', false) +
-        kpi($f(mm.comision), 'Comisión Getnet este mes', false) + kpi($f(mm.neto), 'Llega a la cuenta este mes', false) +
+        kpi($f(mm.comision), 'Comisión Getnet este mes', false) + kpi($f(mm.neto), 'Llega a la cuenta este mes', false) + kpi('−' + $f(mm.pagos || 0), 'Pagos a proveedores este mes', false) +
         (mm.ventas ? kpi((mm.diferencia > 0 ? '+' : '') + $f(mm.diferencia), 'Diferencias de efectivo', Math.abs(mm.diferencia) >= 0.5) : '') + '</div>' +
-        '<div class="card form"><b>💳 ¿Cuánto hay hoy en la cuenta de la tarjeta?</b><div class="meta">Escríbelo una vez (lo ves en Santander). Desde ahí se va sumando lo que llega de cada corte.</div>' +
-        '<div class="dos" style="grid-template-columns:2fr 1fr"><input id="sd-v" inputmode="decimal" placeholder="Saldo de hoy, ej. 25000"><button class="x-ok" id="sd-ok" style="border:0;border-radius:9px;font-weight:700">Guardar saldo</button></div><div id="sd-r"></div></div>' +
+        '<div class="card form"><b>💳 Comprobar el saldo de la tarjeta (cada semana)</b><div class="meta">Mira en Santander cuánto hay hoy y escríbelo. El sistema calcula ahora <b>' + $f(cs.saldo ? cs.saldo.total : 0) + '</b> (lo que llega de los cortes menos los pagos a proveedores) y te dice si cuadra. Desde ahí sigue contando con el saldo real.</div>' +
+        '<div class="dos" style="grid-template-columns:2fr 1fr"><input id="sd-v" inputmode="decimal" placeholder="Saldo en Santander, ej. 25000"><button class="x-ok" id="sd-ok" style="border:0;border-radius:9px;font-weight:700">Comprobar</button></div>' +
+        '<input id="sd-n" placeholder="Nota (opcional), ej. retiré 5,000 para nómina" style="margin-top:6px"><div id="sd-r"></div>' +
+        ((cs.arqueos || []).length ? '<table class="ped" style="margin-top:8px"><tr><th>Fecha</th><th>Santander</th><th>Sistema</th><th>Diferencia</th></tr>' + cs.arqueos.map(function (a) {
+          return '<tr><td>' + esc(a.fecha) + (a.nota ? '<div class="meta">' + esc(a.nota) + '</div>' : '') + '</td><td>' + $f(a.real) + '</td><td>' + (a.calculado === null ? '—' : $f(a.calculado)) + '</td><td>' +
+            (a.diferencia === null ? 'inicio' : Math.abs(a.diferencia) < 1 ? '<span style="color:var(--ok)">✔ cuadra</span>' : '<b style="color:var(--no)">' + (a.diferencia > 0 ? 'sobran ' : 'faltan ') + $f(Math.abs(a.diferencia)) + '</b>') + '</td></tr>'; }).join('') + '</table>' : '') + '</div>' +
         '<div class="card form"><b>Comisión de Getnet (vuestro contrato)</b><div class="meta">Ahora: débito ' + ts.debito + ' %, crédito ' + ts.credito + ' %, + IVA ' + ts.iva + ' % sobre la comisión. Mira las tasas en tu contrato o estado de cuenta Getnet.</div>' +
         '<div class="dos"><div><label>Débito %</label><input id="tx-d" inputmode="decimal" value="' + ts.debito + '"></div><div><label>Crédito %</label><input id="tx-c" inputmode="decimal" value="' + ts.credito + '"></div></div>' +
         '<div class="acc"><button class="x-em" id="tx-ok">Guardar comisión</button></div><div id="tx-r"></div></div>' +
-        (cs.lista.length ? '<div class="card" style="overflow-x:auto"><table class="ped"><tr><th>Día</th><th>Débito</th><th>Crédito</th><th>Comisión</th><th>Llega</th><th>Efectivo</th></tr>' +
+        (cs.lista.length ? '<div class="card" style="overflow-x:auto"><table class="ped"><tr><th>Día</th><th>Débito</th><th>Crédito</th><th>Comisión</th><th>Llega</th><th>Pagos prov.</th><th>Queda</th><th>Efectivo</th></tr>' +
           cs.lista.map(function (c) {
             var efe = c.contado === null ? '—' : (Math.abs(c.diferencia) < 0.5 ? '<span style="color:var(--ok)">✔ cuadra</span>' : '<b style="color:var(--no)">' + (c.diferencia > 0 ? '+' : '') + $f(c.diferencia) + '</b>');
             return '<tr><td><b>' + fb(c.fecha) + '</b>' + (c.foto ? ' <a href="#" data-cfoto="' + c.fecha + '">📷</a>' : '') + (c.notas || c.detalle ? '<div class="meta">' + esc([c.detalle, c.notas].filter(String).join(' · ')) + '</div>' : '') +
-              '</td><td>' + $f(c.debito) + '</td><td>' + $f(c.credito) + '</td><td>' + $f(c.comision) + '</td><td><b>' + $f(c.neto) + '</b></td><td>' + efe + '</td></tr>';
+              '</td><td>' + $f(c.debito) + '</td><td>' + $f(c.credito) + '</td><td>' + $f(c.comision) + '</td><td>' + $f(c.neto) + '</td><td>' + (c.pagos ? '<span title="' + esc(c.pagosDetalle) + '">−' + $f(c.pagos) + '</span>' : '—') + '</td><td><b>' + $f(c.queda) + '</b></td><td>' + efe + '</td></tr>';
           }).join('') + '</table></div><div id="cfoto-v"></div>' : '<div class="card vacio">Todavía no hay cortes. Los llena la cajera al cerrar (Caja → 🧮 Corte), o tú con «＋ Corte».</div>');
-      $('sd-ok').onclick = function () { run('panelSaldoTarjeta', [K, $('sd-v').value], function (r) { $('sd-r').innerHTML = '<div class="aviso ok">Guardado. Dinero de tarjeta: ' + mxn(r.saldo) + '</div>'; setTimeout(cargarProv, 1200); }, $('sd-r')); };
+      $('sd-ok').onclick = function () { run('panelSaldoTarjeta', [K, $('sd-v').value, $('sd-n').value], function (r) {
+        var t = r.primera ? 'Saldo inicial guardado: ' + mxn(r.real) + '. A partir de ahora se va sumando y restando.' :
+          (Math.abs(r.diferencia) < 1 ? '✔ Cuadra. Santander ' + mxn(r.real) + ' y el sistema ' + mxn(r.calculado) + '.' :
+          '⚠ No cuadra: Santander ' + mxn(r.real) + ', el sistema ' + mxn(r.calculado) + ' → ' + (r.diferencia > 0 ? 'sobran ' : 'faltan ') + mxn(Math.abs(r.diferencia)) + '. Puede ser un retiro, un pago que no se apuntó o una comisión distinta.');
+        $('sd-r').innerHTML = '<div class="aviso ' + (r.primera || Math.abs(r.diferencia) < 1 ? 'ok' : 'no') + '">' + esc(t) + '</div>'; setTimeout(cargarProv, 4000); }, $('sd-r')); };
       $('tx-ok').onclick = function () { run('panelTasas', [K, $('tx-d').value, $('tx-c').value], function () { $('tx-r').innerHTML = '<div class="aviso ok">Comisión guardada. Se aplica a los cortes nuevos.</div>'; setTimeout(cargarProv, 1200); }, $('tx-r')); };
       return;
     }

@@ -63,7 +63,8 @@
       <div class="doble"><div><label>Importe ($)</label><input id="p-imp" inputmode="decimal" placeholder="0.00"></div>
         <div><label>Pagar antes del</label><input id="p-lim" type="date"></div></div>
       <label>Concepto</label><input id="p-con" placeholder="Ej. factura A-123, verdura de la semana">
-      <label>Factura o nota del proveedor (opcional)</label><input id="p-adj" type="file" accept="image/*,application/pdf">
+      <label>¿Ya está pagado?</label><select id="p-est"><option value="Pendiente">No, que lo pague Brenda</option><option value="Pagado">Sí, ya está pagado (tengo el ticket)</option></select>
+      <label>Foto del ticket o factura (opcional)</label><input id="p-adj" type="file" accept="image/*,application/pdf">
       <button class="grande" id="b-pago">Enviar a Brenda</button>
       <div id="m-pago"></div>
     </div>
@@ -233,12 +234,13 @@
       var cs = r.cortes || { lista: [] }, cl = cs.lista || [];
       if (cs.tasas) TASAS = cs.tasas;
       if (cs.saldo) $('saldo').textContent = mxn(cs.saldo.total);
-      if (cs.mes) $('saldo-mes').textContent = 'Este mes: cobrado con tarjeta ' + mxn(cs.mes.tarjeta) + ' · comisión Getnet ' + mxn(cs.mes.comision) + ' · llegan ' + mxn(cs.mes.neto);
+      if (cs.mes) $('saldo-mes').textContent = 'Este mes: cobrado con tarjeta ' + mxn(cs.mes.tarjeta) + ' · comisión Getnet ' + mxn(cs.mes.comision) + ' · llegan ' + mxn(cs.mes.neto) + ' · pagos a proveedores −' + mxn(cs.mes.pagos || 0);
+      PAGOS_HOY = cs.pagosHoy || 0; PAGOS_HOY_DET = cs.pagosHoyDetalle || '';
       calcular();
       $('l-cortes').innerHTML = cl.length ? cl.slice(0, 31).map(function (c) {
         var efe = c.contado === null ? '' : (Math.abs(c.diferencia) < 0.5 ? '<span class="chip c-Pagado">Efectivo cuadra</span>' : '<span class="chip c-Pendiente">' + (c.diferencia > 0 ? 'Sobra' : 'Falta') + ' ' + mxn(Math.abs(c.diferencia)) + '</span>');
         return '<div class="fila"><div><b>' + esc(fechaBonita(c.fecha)) + '</b> · tarjeta ' + mxn(c.tarjeta) + '<div class="meta">Comisión ' + mxn(c.comision) +
-          ' · llegan <b>' + mxn(c.neto) + '</b></div></div>' + efe + '</div>';
+          ' · llegan <b>' + mxn(c.neto) + '</b>' + (c.pagos ? '<br>Pagos a proveedores −' + mxn(c.pagos) + ' · queda <b>' + mxn(c.queda) + '</b>' : '') + '</div></div>' + efe + '</div>';
       }).join('') : 'Todavía no hay cortes.';
     }, function (e) { $('l-pagos').innerHTML = $('l-pedidos').innerHTML = '<div class="msg err">' + esc(e) + '</div>'; });
   }
@@ -256,10 +258,10 @@
     var btn = this; msg('m-pago', '');
     leerArchivo($('p-adj'), function (adj) {
       if (adj === false) return msg('m-pago', 'El archivo pesa demasiado (máximo 8 MB).');
-      llamar('cajaNuevoPago', [K, { proveedor: $('p-prov').value, correo: $('p-correo').value, importe: $('p-imp').value, limite: $('p-lim').value, concepto: $('p-con').value, adjunto: adj, cajera: cod() }],
+      llamar('cajaNuevoPago', [K, { proveedor: $('p-prov').value, correo: $('p-correo').value, importe: $('p-imp').value, limite: $('p-lim').value, concepto: $('p-con').value, adjunto: adj, estado: $('p-est').value, cajera: cod() }],
         function (r) {
           msg('m-pago', 'Listo: pago ' + r.id + ' enviado a Brenda.', 'ok');
-          ['p-prov', 'p-correo', 'p-imp', 'p-lim', 'p-con', 'p-adj'].forEach(function (id) { $(id).value = ''; }); cargar();
+          $('p-est').value = 'Pendiente'; ['p-prov', 'p-correo', 'p-imp', 'p-lim', 'p-con', 'p-adj'].forEach(function (id) { $(id).value = ''; }); cargar();
         }, function (e) { msg('m-pago', e); }, btn);
     });
   };
@@ -283,7 +285,7 @@
     }, function (e) { msg('m-pedido', e); }, this);
   };
   function fechaBonita(f) { var p = String(f).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : f; }
-  var TASAS = { debito: 1.79, credito: 2.26, iva: 16 };
+  var TASAS = { debito: 1.79, credito: 2.26, iva: 16 }, PAGOS_HOY = 0, PAGOS_HOY_DET = '';
   function n(id) { var v = Number(String($(id).value).replace(/[^\d.\-]/g, '')); return isFinite(v) ? v : 0; }
   function calcular() {
     var deb = n('c-debito'), cred = n('c-credito'), tar = deb + cred;
@@ -291,6 +293,7 @@
     $('c-calc-t').innerHTML = '<div><span>Cobrado con tarjeta</span><span>' + mxn(tar) + '</span></div>' +
       '<div><span>− Comisión Getnet + IVA</span><span>' + mxn(com) + '</span></div>' +
       '<div class="tot"><span>Llega a la cuenta</span><span>' + mxn(tar - com) + '</span></div>' +
+      (PAGOS_HOY ? '<div><span>− Pagos a proveedores de hoy</span><span>' + mxn(PAGOS_HOY) + '</span></div><div class="tot"><span>Queda de hoy</span><span>' + mxn(tar - com - PAGOS_HOY) + '</span></div>' : '') +
       '<div class="nota" style="display:block">Comisión: débito ' + TASAS.debito + ' %, crédito ' + TASAS.credito + ' %, + IVA ' + TASAS.iva + ' % sobre la comisión.</div>';
     if (!n('c-ventas')) { $('c-calc-e').innerHTML = '<div class="nota" style="display:block">Escribe las ventas totales para cuadrar el efectivo.</div>'; return; }
     var esp = n('c-fondo') + n('c-ventas') - tar - n('c-transf') - n('c-gastos');
@@ -312,6 +315,7 @@
         transf: $('c-transf').value, gastos: $('c-gastos').value, detalle: $('c-detalle').value, contado: $('c-contado').value, notas: $('c-notas').value, foto: foto, cajera: cod() }],
         function (r) {
           var t = (r.corregido ? 'Corte corregido. ' : 'Corte guardado. ') + 'Llegan ' + mxn(r.neto) + ' a la cuenta (comisión ' + mxn(r.comision) + ').';
+          if (r.pagos) t += ' Pagos a proveedores de ese día: −' + mxn(r.pagos) + '. Queda ' + mxn(r.neto - r.pagos) + '.';
           if (r.diferencia !== '') t += Math.abs(r.diferencia) < 0.5 ? ' El efectivo cuadra ✔' : (r.diferencia > 0 ? ' Sobran ' : ' Faltan ') + mxn(Math.abs(r.diferencia)) + ' en efectivo.';
           msg('m-corte', t, 'ok');
           ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); calcular(); cargar();
