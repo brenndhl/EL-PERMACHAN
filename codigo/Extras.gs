@@ -624,7 +624,15 @@ const COL_CORTES = ['Fecha', 'Tarjeta débito', 'Tarjeta crédito', 'Tarjeta', '
   'Transferencias', 'Gastos en efectivo', 'Detalle gastos', 'Efectivo esperado', 'Efectivo contado', 'Diferencia', 'Notas', 'Foto', 'Registrado por', 'Registrado el',
   'Llegó en Santander', 'Validado el'];
 function hojaCortes_() { return asegurarCols_(hojaCon_('Cortes de caja', COL_CORTES), COL_CORTES); }
-function num_(v) { const n = Number(String(v == null ? '' : v).replace(/[^\d.\-]/g, '')); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+function num_(v) {
+  if (typeof v === 'number') return isFinite(v) ? Math.round(v * 100) / 100 : 0;
+  let s = String(v == null ? '' : v).replace(/[^\d.,\-]/g, '');
+  const c = s.lastIndexOf(','), d = s.lastIndexOf('.');
+  if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');   // 8.056,86 o 8,056.86
+  else if (c >= 0) s = /,\d{1,2}$/.test(s) && s.split(',').length === 2 ? s.replace(',', '.') : s.replace(/,/g, '');   // 8056,86 → decimal; 14,273 → miles
+  const n = Number(s);
+  return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
 function r2_(n) { return Math.round(n * 100) / 100; }
 function ymd_(d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 

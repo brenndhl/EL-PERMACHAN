@@ -641,6 +641,12 @@
 
   if (!DUENA) $('secs').insertAdjacentHTML('beforeend', '<span style="color:#cbbfa8;font-size:12px;width:100%;text-align:center">Acceso de contadora · Pagos y pedidos solo lo ve la administradora</span>');
   /* Celda «Llegó en Santander»: validar, corregir o quitar la validación */
+  function aNum(v) {   /* igual que num_ del servidor: entiende 8056.86, 8056,86, 8,056.86 y 8.056,86 */
+    var s = String(v || '').replace(/[^\d.,\-]/g, ''), c = s.lastIndexOf(','), d = s.lastIndexOf('.');
+    if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    else if (c >= 0) s = (/,\d{1,2}$/.test(s) && s.split(',').length === 2) ? s.replace(',', '.') : s.replace(/,/g, '');
+    var n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  }
   function celdaValidar(c, fm) {
     var f = esc(c.fecha), editor = function (val, conQuitar) {
       return '<input class="vc-in" data-f="' + f + '" inputmode="decimal" value="' + val + '" placeholder="' + c.neto.toFixed(2) + '" style="width:100px;padding:6px">' +
@@ -659,7 +665,15 @@
       document.querySelector('.vc-ver[data-f="' + a.dataset.f + '"]').style.display = 'none';
       var fo = document.querySelector('.vc-form[data-f="' + a.dataset.f + '"]'); fo.style.display = ''; fo.querySelector('input').focus(); }; });
     q('.vc-ok').forEach(function (b) { b.onclick = function () {
-      var inp = document.querySelector('.vc-in[data-f="' + b.dataset.f + '"]'); var v = inp.value || inp.placeholder; b.disabled = true;
+      var inp = document.querySelector('.vc-in[data-f="' + b.dataset.f + '"]'); var v = inp.value || inp.placeholder;
+      var n = aNum(v), est = Number(inp.placeholder);
+      if (!(n > 0)) { if (cont) cont.innerHTML = '<div class="aviso no">Escribe el importe que llegó, por ejemplo 14273.50</div>'; return; }
+      if (Math.abs(n - est) > Math.max(300, est * 0.25) && b.dataset.seguro !== v) {
+        b.dataset.seguro = v; b.textContent = '¿Seguro?';
+        if (cont) cont.innerHTML = '<div class="aviso no">Vas a poner ' + mxn(n) + ' y la caja calculó ' + mxn(est) + '. Revisa el número; si está bien, pulsa «¿Seguro?».</div>';
+        return;
+      }
+      b.disabled = true;
       run('panelValidarCorte', [K, b.dataset.f, v], function () { recargar(); }, cont); setTimeout(function () { b.disabled = false; }, 6000); }; });
     q('.vc-quitar').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault();
       run('panelQuitarValidacion', [K, a.dataset.f], function () { recargar(); }, cont); }; });
