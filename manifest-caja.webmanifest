@@ -1,0 +1,17 @@
+{
+  "id": "el-permachan-caja",
+  "name": "Caja — El Permachan",
+  "short_name": "EP Caja",
+  "lang": "es",
+  "start_url": "./?app=caja",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141110",
+  "theme_color": "#2e6b3a",
+  "icons": [
+    { "src": "caja-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "caja-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "caja-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

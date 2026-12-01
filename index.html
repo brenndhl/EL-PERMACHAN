@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="El Permachan">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" id="manifiesto" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-180.png">
 <style>
@@ -26,6 +26,9 @@
   nav button.on { color:var(--crema); }
   nav button.on span { transform:scale(1.12); }
   #b-admin { display:none; }
+  body.personal nav { display:none; }
+  body.personal .vista { bottom:env(safe-area-inset-bottom); }
+  body.personal #instalar { bottom:calc(env(safe-area-inset-bottom) + 12px); }
   #splash { position:fixed; inset:0; background:var(--negro); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; z-index:10; transition:opacity .4s; color:var(--crema); }
   #splash img { width:62vmin; max-width:300px; }
   #splash small { opacity:.7; }
@@ -88,8 +91,17 @@
   }
   try { if (!sessionStorage.getItem('ep_ping')) { sessionStorage.setItem('ep_ping', '1'); ping(instalada()); } } catch (e) { ping(instalada()); }
   window.addEventListener('appinstalled', function () { ping(true); });
-  function etiqueta() { if (rol() === 'caja') { $('i-admin').textContent = '🧾'; $('t-admin').textContent = 'Caja'; } }
-  if (CLAVE) { $('b-admin').style.display = 'flex'; etiqueta(); }
+  // Tres apps con la misma web: CLIENTE (sin clave: Pedir factura, Mis facturas, Ayuda),
+  // CAJA y ADMINISTRACIÓN (con clave: solo su panel, sin las pestañas de cliente).
+  var APP = (location.search.match(/[?&]app=(admin|caja)/) || [])[1] || '';
+  function personal(r) {
+    document.body.classList.add('personal');
+    $('manifiesto').href = r === 'caja' ? 'manifest-caja.webmanifest' : 'manifest-admin.webmanifest';
+    document.title = (r === 'caja' ? 'Caja' : 'Administración') + ' — El Permachan';
+    $('instalar').textContent = r === 'caja' ? '📲 Instalar la app de Caja' : '📲 Instalar la app de Administración';
+    $('login').querySelector('h2').textContent = r === 'caja' ? 'Caja' : 'Administración';
+  }
+  if (CLAVE) personal(rol()); else if (APP) personal(APP);
 
   var cargadas = {};
   function marco(v) {
@@ -109,10 +121,16 @@
   document.querySelector('nav').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) ir(b.dataset.v); });
   $('b-entrar').onclick = function () {
     var c = extraer($('clave').value); if (!c) return;
-    CLAVE = c; guardar(c); $('login').style.display = 'none'; $('b-admin').style.display = 'flex'; cargadas.admin = false; ir('admin');
+    CLAVE = c; guardar(c); try { localStorage.setItem('ep_rol', APP === 'caja' || /[&#]r=caja/.test($('clave').value) ? 'caja' : 'admin'); } catch (e) {}
+    $('login').style.display = 'none'; personal(rol()); cargadas.admin = false; ir('admin');
   };
-  var inicio = (location.search.match(/[?&]v=(pedir|mis|ayuda|admin)/) || [])[1] || (deHash ? 'admin' : '');
-  try { inicio = inicio || sessionStorage.getItem('ep_vista') || 'pedir'; } catch (e) { inicio = inicio || 'pedir'; }
+  var inicio;
+  if (CLAVE || APP) inicio = 'admin';   // personal: solo su panel
+  else {
+    inicio = (location.search.match(/[?&]v=(pedir|mis|ayuda)/) || [])[1] || '';
+    try { inicio = inicio || sessionStorage.getItem('ep_vista') || 'pedir'; } catch (e) { inicio = inicio || 'pedir'; }
+    if (inicio === 'admin') inicio = 'pedir';
+  }
   ir(inicio);
   setTimeout(function () { var s = $('splash'); if (s.style.display !== 'none') { s.style.opacity = 0; setTimeout(function () { s.style.display = 'none'; }, 400); } }, 6000);
 

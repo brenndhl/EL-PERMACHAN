@@ -1,11 +1,13 @@
 {
-  "name": "Panel de facturas — El Permachan",
-  "short_name": "Panel EP",
+  "id": "el-permachan-admin",
+  "name": "Administración — El Permachan",
+  "short_name": "EP Admin",
   "lang": "es",
-  "id": "admin", "start_url": "./admin.html",
-  "scope": "./admin",
+  "start_url": "./?app=admin",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f5f6",
+  "orientation": "portrait",
+  "background_color": "#141110",
   "theme_color": "#b26a00",
   "icons": [
     { "src": "admin-192.png", "sizes": "192x192", "type": "image/png" },
