@@ -1,0 +1,109 @@
+<!-- Pestaña Proveedores (#11). Se incluye en Caja.html y PanelAdmin.html con incluir_('ProveedoresUI') -->
+<style>
+  .epm-card { background:#fff; border-radius:12px; padding:14px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  .epm-in { width:100%; box-sizing:border-box; padding:11px; font-size:16px; border:1px solid #cfc6b8; border-radius:9px; background:#fff; font-family:inherit; }
+  .epm-lab { display:block; font-weight:700; font-size:13px; color:#6b625a; margin:10px 0 3px; }
+  .epm-btn { border:0; border-radius:9px; padding:10px 14px; font-size:15px; font-weight:700; cursor:pointer; background:#141110; color:#f3ead6; font-family:inherit; }
+  .epm-btn.sec { background:#efe6d6; color:#7a5232; } .epm-btn.no { background:#b3261e; color:#fff; } .epm-btn.ok { background:#1e6b3a; color:#fff; }
+  .epm-btn:disabled { opacity:.6; }
+  .epm-acc { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  .epm-meta { font-size:14px; color:#6b625a; }
+  .epm-msg { padding:11px; border-radius:9px; margin-top:10px; font-size:15px; } .epm-msg.err { background:#fde8e7; color:#b3261e; } .epm-msg.ok { background:#e5f4ea; color:#1e6b3a; }
+  .epm-chip { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; background:#efe6d6; color:#7a5232; white-space:nowrap; }
+  .epm-chip.falta { background:#fff2cc; color:#7a5b00; }
+  .epm-rap { display:inline-flex; align-items:center; justify-content:center; min-width:46px; height:42px; border-radius:10px; text-decoration:none; font-size:20px; background:#efe6d6; }
+  .epm-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .epm-dos { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .epm-tel { color:inherit; }
+</style>
+<script>
+window.EP_PROV = (function () {
+  var S = null;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function q(sel) { return S.cont.querySelector(sel); }
+  function aviso(zona, t, tipo) { if (zona) zona.innerHTML = t ? '<div class="epm-msg ' + (tipo || 'err') + '">' + esc(t) + '</div>' : ''; }
+  function run(fn, args, ok, zona, btn) {
+    var t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+    var r = google.script.run.withSuccessHandler(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = t; }
+      if (res && res.cajera === false) { S.salir(); return; }
+      if (!res || res.ok === false) return aviso(zona, (res && res.error) || 'Error.');
+      ok(res);
+    }).withFailureHandler(function (e) { if (btn) { btn.disabled = false; btn.textContent = t; } aviso(zona, (e && e.message) || 'Sin conexión. Inténtalo de nuevo.'); });
+    r[fn].apply(r, args);
+  }
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+  function montar(cont, opts) {
+    S = { cont: cont, K: opts.K, cajera: opts.cajera || function () { return ''; }, salir: opts.salir || function () {}, datos: null };
+    cont.innerHTML = '<div class="epm-card"><div class="epm-top"><div><b style="font-size:18px">🚚 Proveedores</b>' +
+      '<div class="epm-meta">Quién nos factura y a quién escribir por temas de facturas (régimen 626, uso G03, PDF + XML a elpermachan@gmail.com).</div></div>' +
+      '<button class="epm-btn ok" type="button" data-pv="nuevo" style="white-space:nowrap">＋ Nuevo</button></div>' +
+      '<input class="epm-in" type="search" data-pv="buscar" placeholder="🔍 Buscar por nombre, tipo, correo o teléfono…" style="margin-top:10px"></div>' +
+      '<div data-pv="form"></div><div data-pv="lista"><div class="epm-card">Cargando…</div></div>';
+    q('[data-pv=buscar]').addEventListener('input', pintar);
+    cont.addEventListener('click', clic);
+    cargar();
+  }
+  function cargar() {
+    if (!S) return;
+    run('proveedoresDatos', [S.K], function (r) { S.datos = r; pintar(); }, q('[data-pv=lista]'));
+  }
+  function pintar() {
+    var r = S.datos; if (!r) return;
+    var t = norm(q('[data-pv=buscar]').value).trim();
+    var l = r.lista.filter(function (p) { return !t || norm([p.nombre, p.tipo, p.correo, p.telefono, p.notas].join(' ')).indexOf(t) >= 0; });
+    q('[data-pv=lista]').innerHTML = '<div class="epm-meta" style="margin:0 0 6px">' + l.length + ' proveedor' + (l.length === 1 ? '' : 'es') + '</div>' +
+      (l.length ? l.map(tarjeta).join('') : '<div class="epm-card epm-meta" style="text-align:center">Sin resultados.</div>');
+  }
+  function tarjeta(p) {
+    var i = S.datos.lista.indexOf(p);
+    var tels = p.tels && p.tels.length ? p.tels.map(function (x) {
+      return '<a class="epm-tel" href="tel:+52' + esc(x.num) + '">' + esc(x.texto) + '</a>'; }).join(' · ') : '';
+    var asunto = encodeURIComponent('Facturas — Restaurante El Permachan');
+    return '<div class="epm-card"><div class="epm-top"><div><b>' + esc(p.nombre) + '</b>' +
+      '<div class="epm-meta">' + (p.correo ? '✉️ ' + esc(p.correo) : '✉️ <i>sin correo para facturas</i>') + '<br>' + (tels ? '📞 ' + tels : '📞 <i>sin teléfono</i>') +
+      (p.notas ? '<br>📝 ' + esc(p.notas) : '') + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +
+      '<span class="epm-chip' + (!p.correo || !p.tels.length ? ' falta' : '') + '">' + esc(p.tipo) + '</span></div>' +
+      '<div class="epm-acc">' +
+      (p.correo ? '<a class="epm-rap" title="Escribir correo" href="mailto:' + esc(p.correo) + '?subject=' + asunto + '" target="_blank">✉️</a>' : '') +
+      (p.whatsapp ? '<a class="epm-rap" title="WhatsApp" href="https://wa.me/' + esc(p.whatsapp) + '" target="_blank" rel="noopener">💬</a>' : '') +
+      '<button class="epm-btn sec" type="button" data-pv-ed="' + i + '">✏️ Editar</button>' +
+      (S.datos.duena ? '<button class="epm-btn no" type="button" data-pv-del="' + i + '">🗑 Borrar</button>' : '') +
+      '</div><div data-pv-zona="' + i + '"></div></div>';
+  }
+  function form(p, dest) {
+    p = p || {};
+    var tipos = S.datos.tipos.map(function (t) { return '<option' + (t === (p.tipo || 'Otro') ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('');
+    dest.innerHTML = '<div class="epm-card"><b>' + (p.id ? 'Editar proveedor' : 'Nuevo proveedor') + '</b>' +
+      '<label class="epm-lab">Nombre del proveedor</label><input class="epm-in" data-f="nombre" value="' + esc(p.nombre || '') + '" placeholder="Ej. Distribuidora Bahía Kino">' +
+      '<label class="epm-lab">Tipo</label><select class="epm-in" data-f="tipo">' + tipos + '</select>' +
+      '<label class="epm-lab">Correo para facturas</label><input class="epm-in" type="email" data-f="correo" value="' + esc(p.correo || '') + '" placeholder="facturas@proveedor.com">' +
+      '<label class="epm-lab">Teléfono / WhatsApp para facturas <span style="font-weight:400">(10 dígitos; varios separados por « · » o coma; pon «WhatsApp» junto al que lo tenga)</span></label>' +
+      '<input class="epm-in" data-f="telefono" inputmode="tel" value="' + esc(p.telefono || '') + '" placeholder="Ej. Ventas 477 854 5000 (WhatsApp) · Oficina 477 641 5002">' +
+      '<label class="epm-lab">Notas (opcional)</label><input class="epm-in" data-f="notas" value="' + esc(p.notas || '') + '" placeholder="Ej. pide cancelar folios de noviembre; ya factura bien 626/G03">' +
+      '<div class="epm-acc"><button class="epm-btn ok" type="button" data-f="ok">💾 Guardar</button><button class="epm-btn sec" type="button" data-f="x">Cancelar</button></div><div data-f="r"></div></div>';
+    var v = function (k) { return dest.querySelector('[data-f=' + k + ']'); };
+    v('x').onclick = function () { dest.innerHTML = ''; };
+    v('ok').onclick = function () {
+      var d = { id: p.id || '', nombre: v('nombre').value, tipo: v('tipo').value, correo: v('correo').value, telefono: v('telefono').value, notas: v('notas').value };
+      run('proveedorGuardar', [S.K, d, S.cajera()], function (res) {
+        dest.innerHTML = '<div class="epm-msg ok">' + esc(res.mensaje) + '</div>';
+        setTimeout(function () { dest.innerHTML = ''; }, 2500); cargar();
+      }, v('r'), this);
+    };
+    v('nombre').focus();
+  }
+  function clic(ev) {
+    var b = ev.target.closest ? ev.target.closest('button') : null; if (!b || !S.cont.contains(b)) return;
+    if (b.dataset.pv === 'nuevo') { if (S.datos) form(null, q('[data-pv=form]')); return; }
+    if (b.dataset.pvEd !== undefined) { var z = q('[data-pv-zona="' + b.dataset.pvEd + '"]'); if (z.innerHTML) { z.innerHTML = ''; return; } form(S.datos.lista[Number(b.dataset.pvEd)], z); return; }
+    if (b.dataset.pvDel !== undefined) {
+      var p = S.datos.lista[Number(b.dataset.pvDel)];
+      if (!confirm('¿Borrar el proveedor «' + p.nombre + '»? Sus pagos y pedidos se conservan.')) return;
+      run('proveedorBorrar', [S.K, p.id], function () { cargar(); }, q('[data-pv-zona="' + b.dataset.pvDel + '"]'), b);
+    }
+  }
+  return { montar: montar, recargar: cargar };
+})();
+</script>

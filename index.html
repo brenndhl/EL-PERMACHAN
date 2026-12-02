@@ -37,6 +37,11 @@
   #login .caja { width:100%; max-width:400px; background:#fff; border-radius:16px; padding:20px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
   #login input { width:100%; box-sizing:border-box; font-size:17px; padding:12px; border:1px solid #cfc6b8; border-radius:10px; margin:10px 0; }
   #login button { width:100%; padding:14px; font-size:16px; font-weight:700; border:0; border-radius:12px; background:var(--negro); color:var(--crema); }
+  /* «¿No carga?»: si Google bloquea la página dentro de la app (móvil con varias cuentas de Google), se abre fuera, en una pestaña nueva */
+  .nocarga { position:absolute; right:10px; bottom:10px; display:none; align-items:center; gap:2px; background:rgba(20,17,16,.86); border-radius:999px; padding:2px 4px 2px 12px; z-index:3; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+  .nocarga.on { display:flex; }
+  .nocarga a { color:var(--crema); font-size:13px; font-weight:600; text-decoration:none; padding:7px 0; }
+  .nocarga button { background:none; border:0; color:#b9ad97; font-size:18px; line-height:1; padding:6px 8px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -104,14 +109,24 @@
   if (CLAVE) personal(rol()); else if (APP) personal(APP);
 
   var cargadas = {};
+  function urlVista(v) { return v === 'pedir' ? EXEC : v === 'mis' ? EXEC + '?v=mis&d=' + DISP : v === 'ayuda' ? EXEC + '?v=ayuda' : EXEC + '?k=' + encodeURIComponent(CLAVE); }
   function marco(v) {
     if (cargadas[v]) return;
     if (v === 'admin' && !CLAVE) { $('login').style.display = 'flex'; return; }
+    var cont = $('v-' + v);
+    Array.prototype.forEach.call(cont.querySelectorAll('iframe, .nocarga'), function (x) { x.remove(); });
     var f = document.createElement('iframe');
     f.title = v; f.allow = 'camera; clipboard-write';
-    f.src = v === 'pedir' ? EXEC : v === 'mis' ? EXEC + '?v=mis&d=' + DISP : v === 'ayuda' ? EXEC + '?v=ayuda' : EXEC + '?k=' + encodeURIComponent(CLAVE);
+    f.src = urlVista(v);
     f.onload = function () { var s = $('splash'); s.style.opacity = 0; setTimeout(function () { s.style.display = 'none'; }, 400); };
-    $('v-' + v).appendChild(f); cargadas[v] = true;
+    cont.appendChild(f); cargadas[v] = true;
+    // No se puede saber si Google ha bloqueado la página (es de otro dominio): a los 5 s se ofrece abrirla fuera de la app.
+    var nc = document.createElement('div'); nc.className = 'nocarga';
+    nc.innerHTML = '<a target="_blank" rel="noopener" title="Si se queda en blanco o dice «No se puede abrir el archivo», se abre fuera de la app">¿No carga? Toca aquí</a><button type="button" aria-label="Cerrar">×</button>';
+    nc.querySelector('a').href = urlVista(v);
+    nc.querySelector('button').onclick = function () { nc.classList.remove('on'); };
+    cont.appendChild(nc);
+    setTimeout(function () { nc.classList.add('on'); }, 5000);
   }
   function ir(v) {
     ['pedir', 'mis', 'ayuda', 'admin'].forEach(function (x) { $('v-' + x).classList.toggle('on', x === v); $('b-' + x).classList.toggle('on', x === v); });

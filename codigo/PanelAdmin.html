@@ -68,13 +68,15 @@
 <header><span style="display:flex;align-items:center;gap:10px"><img src="https://brenndhl.github.io/EL-PERMACHAN/logo-256.png" alt="" style="width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px var(--madera)">Panel de facturas</span><button id="recargar">↻ Actualizar</button></header>
 <nav class="secs" id="secs">
   <button class="seg on" data-s="facturas">🧾 Facturas</button>
-  <button class="seg" data-s="clientes">👥 Clientes</button>
+  <button class="seg" data-s="clientes">👥 Clientes<span class="nb" id="nb-cli" style="display:none"></span></button>
   <button class="seg" data-s="coment">💬 Opiniones<span class="nb" id="nb-coment" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="pagos" style="display:none">💸 Pagos<span class="nb" id="nb-pagos" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="pedidos" style="display:none">📦 Pedidos<span class="nb" id="nb-pedidos" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="cortes" style="display:none">🧮 Cortes</button>
   <button class="seg seg-prov" data-s="prov" data-pp="informe" style="display:none">📊 Informe</button>
   <button class="seg seg-prov" data-s="prov" data-pp="cajeras" style="display:none">👩 Cajeras</button>
+  <button class="seg seg-prov" data-s="transf" style="display:none">📲 Transferencias</button>
+  <button class="seg seg-prov" data-s="provs" style="display:none">🚚 Proveedores</button>
   <button class="seg" data-s="resp">💬 Respuestas</button>
 </nav>
 <main>
@@ -99,7 +101,8 @@
 </div>
 
 <div class="seccion" id="s-clientes">
-  <div style="display:flex;gap:8px;margin-bottom:10px"><input type="search" id="qc" placeholder="Buscar cliente por nombre, RFC o correo…" style="margin:0">
+  <div class="tabs" id="cli-tabs"></div>
+  <div id="qc-fila" style="display:flex;gap:8px;margin-bottom:10px"><input type="search" id="qc" placeholder="Buscar cliente por nombre, RFC o correo…" style="margin:0">
     <button class="x-ok" id="b-nuevo-cli" style="border:0;border-radius:10px;padding:0 14px;font-weight:700;white-space:nowrap">＋ Nuevo</button></div>
   <div class="meta" style="margin-bottom:8px">Si el cliente ya ha facturado con nosotros <b>no hace falta pedirle la constancia</b>: solo a clientes nuevos (así no se llena el Drive). Cada 6 meses se le recuerda que la actualice desde su área.</div>
   <div id="cli-form"></div>
@@ -110,72 +113,9 @@
   <div id="com-lista"><div class="card">Cargando…</div></div>
 </div>
 
-<div class="seccion" id="s-resp">
-<div class="card" id="rq">
-  <h2 style="margin-top:0">💬 ¿Qué le respondo al cliente?</h2>
-  <p class="nota">Pega o escribe lo que te dijo el cliente y toca <b>«¿Qué le respondo?»</b>. Te sale la respuesta lista: la puedes cambiar y con <b>Copiar</b> la pegas en WhatsApp.</p>
-  <textarea id="rq-msg" style="width:100%;min-height:90px;font-size:16px;padding:10px;border:1px solid #c9bfa8;border-radius:10px;font-family:inherit" placeholder="Ej.: Hola, ¿cómo saco mi factura? Ya pasaron 5 días y no me llega"></textarea>
-  <button type="button" id="rq-btn" style="width:100%;padding:14px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:#141110;color:#f3ead6;margin-top:10px;cursor:pointer">💡 ¿Qué le respondo?</button>
-  <div id="rq-res"></div>
-  <details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">📚 Ver todas las respuestas</summary><div id="rq-todas"></div></details>
-</div>
-<script>
-(function () {
-  var R = [
-    { t: '🧾 Quiere una factura', k: ['factura', 'facturar', 'facturacion', 'cfdi', 'como saco', 'como pido', 'solicitar', 'pedir', 'deducible', 'rfc'],
-      r: 'Hola, con gusto. Puede pedir su factura desde nuestra app (https://brenndhl.github.io/EL-PERMACHAN/): escriba su RFC, el número del ticket (abajo a la derecha, por ejemplo #1-48349), la forma de pago y suba una foto del ticket. Le llegará un correo confirmando que la recibimos. Normalmente tarda de 1 a 3 días hábiles. ¡Gracias por visitarnos!' },
-    { t: '⏳ No le ha llegado / cuánto tarda', k: ['no me llega', 'no ha llegado', 'no llego', 'cuando', 'cuanto tarda', 'tarda', 'dias', 'todavia', 'aun no', 'sigo esperando', 'esperando', 'ya pasaron'],
-      r: 'Hola, las facturas tardan normalmente de 1 a 3 días hábiles. Cuando está lista le llega un correo «¡Ya está tu factura!» y también la puede descargar en la app, en Mis facturas. Si ya pasaron más de 3 días hábiles, ¿me confirma su RFC y el número del ticket para revisarlo?' },
-    { t: '📥 No encuentra o no puede descargar', k: ['descargar', 'bajar', 'donde veo', 'donde esta', 'no encuentro', 'pdf', 'xml', 'perdi', 'borre', 'otra vez', 'reenviar', 'reenvien', 'mandar de nuevo'],
-      r: 'Hola, en la app entre a «Mis facturas», escriba su RFC, elija su correo y ponga el código de 6 cifras que le enviamos. Ahí verá cada factura con los botones para bajar el PDF y el XML cuando quiera.' },
-    { t: '✉️ No le llega el código', k: ['codigo', 'clave', 'no recibo', 'spam', 'correo no', 'no me llega el correo', 'verificacion'],
-      r: 'Hola, revise por favor la carpeta de spam o promociones de su correo. El código caduca a los 15 minutos y puede pedir otro. Si sigue sin llegar, dígame el correo que usó y lo revisamos.' },
-    { t: '📄 Constancia de Situación Fiscal', k: ['constancia', 'situacion fiscal', 'csf', 'cedula', 'tengo que mandar', 'documento'],
-      r: 'Hola, la constancia solo hace falta la primera vez. Si ya le hemos facturado antes, ya tenemos sus datos y no hace falta enviarla. Cada 6 meses le pedimos que la actualice desde la app, en Mis facturas → Mis datos.' },
-    { t: '✏️ Datos equivocados / corregir', k: ['equivoque', 'error', 'mal', 'incorrect', 'corregir', 'cambiar', 'razon social', 'codigo postal', 'regimen', 'uso cfdi', 'cancelar', 'refacturar'],
-      r: 'Hola, no hay problema. Entre a la app, en Mis facturas → Mis datos, corrija sus datos y suba su constancia actualizada. Si la factura ya salió con el dato equivocado, dígame el número del ticket y le pedimos a la contadora que la corrija.' },
-    { t: '❌ Le rechazaron la solicitud', k: ['rechaz', 'no se pudo', 'no procede', 'negaron', 'por que no'],
-      r: 'Hola, en el correo que le enviamos y en la app (Mis facturas) aparece el motivo, por ejemplo ticket de otro mes o RFC que no coincide. Corrija ese dato y vuelva a pedirla. Si necesita ayuda, escríbame el motivo que le aparece.' },
-    { t: '🧍 Persona física o moral', k: ['fisica', 'moral', 'empresa', 'persona', '12', '13'],
-      r: 'Hola, si la factura es a su nombre es persona física (su RFC tiene 13 letras y números). Si es a nombre de una empresa es persona moral (el RFC tiene 12). Al pedirla en la app se lo pregunta y se comprueba con el RFC.' },
-    { t: '🗓️ Ticket de otro mes', k: ['mes pasado', 'otro mes', 'antiguo', 'viejo', 'semana pasada', 'hace un mes', 'del mes'],
-      r: 'Hola, escríbame por favor la fecha y el número del ticket y lo revisamos con la contadora para decirle si todavía se puede facturar.' },
-    { t: '💳 Pago con tarjeta / forma de pago', k: ['tarjeta', 'efectivo', 'transferencia', 'forma de pago', 'pague con', 'debito', 'credito'],
-      r: 'Hola, al pedir la factura en la app elija la forma de pago con la que pagó (efectivo, tarjeta de débito o de crédito). Si no está seguro, viene en su ticket.' },
-    { t: '🔎 Otra cosa', k: [],
-      r: 'Hola, gracias por escribirnos. Déjeme revisarlo y le respondo en cuanto tenga la información.' }
-  ];
-  function $q(id) { return document.getElementById(id); }
-  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
-  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-  function bloque(i, abierto) {
-    var x = R[i];
-    return '<div style="border:1px solid #e5dccb;border-radius:12px;padding:12px;margin-top:10px;background:#fffdf8">' +
-      '<b>' + esc(x.t) + '</b><textarea id="rq-t' + i + abierto + '" style="width:100%;min-height:120px;margin-top:8px;font-size:16px;padding:10px;border:1px solid #c9bfa8;border-radius:8px;font-family:inherit">' + esc(x.r) + '</textarea>' +
-      '<button type="button" data-rqc="rq-t' + i + abierto + '" style="width:100%;padding:12px;font-size:16px;font-weight:700;border:0;border-radius:10px;background:#1e6b3a;color:#fff;margin-top:6px;cursor:pointer">📋 Copiar respuesta</button></div>';
-  }
-  function sugerir() {
-    var m = norm($q('rq-msg').value);
-    if (m.trim().length < 3) { $q('rq-res').innerHTML = '<p class="nota" style="color:#b3261e">Escribe o pega primero lo que te dijo el cliente.</p>'; return; }
-    var pts = R.map(function (x, i) { return { i: i, p: x.k.reduce(function (a, k) { return a + (m.indexOf(norm(k)) >= 0 ? (k.length > 6 ? 2 : 1) : 0); }, 0) }; })
-      .filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; });
-    if (!pts.length) pts = [{ i: R.length - 1 }];
-    $q('rq-res').innerHTML = '<p class="nota" style="margin:12px 0 0">Te sugiero esta respuesta:</p>' + bloque(pts[0].i, 's') +
-      (pts.length > 1 ? '<p class="nota" style="margin:12px 0 0">También podría ser:</p>' + pts.slice(1, 3).map(function (x) { return bloque(x.i, 'o'); }).join('') : '') +
-      '<p class="nota" style="margin-top:10px">Si no encaja, avisa a Brenda.</p>';
-  }
-  $q('rq-btn').onclick = sugerir;
-  $q('rq-todas').innerHTML = R.map(function (x, i) { return bloque(i, 'a'); }).join('');
-  $q('rq').addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-rqc]'); if (!b) return;
-    var t = $q(b.dataset.rqc); t.select();
-    var ok = function () { b.textContent = '✔ Copiado'; setTimeout(function () { b.textContent = '📋 Copiar respuesta'; }, 1500); };
-    if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, function () { document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); }
-  });
-})();
-</script>
-
-</div>
+<div class="seccion" id="s-resp"><div id="resp-cont"></div></div>
+<div class="seccion" id="s-transf"><div id="transf-cont"></div></div>
+<div class="seccion" id="s-provs"><div id="provs-cont"></div></div>
 
 <div class="seccion" id="s-prov">
   <div class="acc" style="margin:0 0 10px"><button class="x-ok" id="nv-pago">＋ Nuevo pago</button><button class="x-ok" id="nv-pedido">＋ Nuevo pedido</button><button class="x-ok" id="nv-corte">＋ Hacer corte</button><button class="x-re" id="ver-caja">👀 Ver la app de la cajera</button></div>
@@ -183,6 +123,9 @@
   <div id="prov-lista"><div class="card">Cargando…</div></div>
 </div>
 </main>
+<?!= incluir_('ProveedoresUI') ?>
+<?!= incluir_('TransferenciasUI') ?>
+<?!= incluir_('RespuestasUI') ?>
 <script>
   var K = <?= clave ?>, DUENA = <?= esDuena_(clave) ?>;
   var EST = { estado: 'Pendiente', texto: '' }, DATOS = null, timer = null;
@@ -394,7 +337,18 @@
   function seccion(s) {
     Array.prototype.forEach.call(document.querySelectorAll('.seg[data-s]'), function (b) { b.classList.toggle('on', b.dataset.s === s && (!b.dataset.pp || b.dataset.pp === PV)); });
     Array.prototype.forEach.call(document.querySelectorAll('.seccion'), function (d) { d.classList.toggle('on', d.id === 's-' + s); });
-    if (s === 'clientes') buscarClientes(); else if (s === 'coment') cargarComent(); else if (s === 'prov') cargarProv();
+    if (s === 'clientes') abrirClientes(); else if (s === 'coment') cargarComent(); else if (s === 'prov') cargarProv();
+    else if (s === 'transf' || s === 'provs' || s === 'resp') montarModulo(s);
+  }
+  // Pantallas compartidas con la app de Caja (TransferenciasUI, ProveedoresUI, RespuestasUI)
+  var MONTADOS = {};
+  function montarModulo(s) {
+    if (MONTADOS[s]) { if (s === 'transf') EP_TRANSF.recargar(); if (s === 'provs') EP_PROV.recargar(); return; }
+    var o = { K: K };
+    if (s === 'transf') EP_TRANSF.montar($('transf-cont'), o);
+    else if (s === 'provs') EP_PROV.montar($('provs-cont'), o);
+    else EP_RESP.montar($('resp-cont'), o);
+    MONTADOS[s] = true;
   }
   function run(fn, args, ok, cont) {
     var r = google.script.run.withSuccessHandler(function (res) {
@@ -432,7 +386,7 @@
     }, $('cli-lista'));
   }
   function formCliente(c, cont) {
-    c = c || {}; var nuevo = !c.rfc;
+    c = c || {}; var nuevo = !c.rfc || !!c._nuevo;
     cont.innerHTML = '<div class="card form">' + (nuevo ? '<b>Nuevo cliente</b>' : '') +
       '<div class="dos"><div><label>RFC</label><input id="fc-rfc" value="' + esc(c.rfc || '') + '" style="text-transform:uppercase"></div>' +
       '<div><label>CP fiscal</label><input id="fc-cp" inputmode="numeric" maxlength="5" value="' + esc(c.cp || '') + '"></div></div>' +
@@ -452,21 +406,116 @@
     $('fc-x').onclick = function () { cont.innerHTML = ''; };
     $('fc-ok').onclick = function () {
       var b = this; b.disabled = true;
-      run('panelClienteGuardar', [K, { rfcOriginal: c.rfc || '', rfc: $('fc-rfc').value, nombre: $('fc-nom').value, cp: $('fc-cp').value, regimen: $('fc-reg').value,
+      run('panelClienteGuardar', [K, { rfcOriginal: nuevo ? '' : c.rfc, rfc: $('fc-rfc').value, nombre: $('fc-nom').value, cp: $('fc-cp').value, regimen: $('fc-reg').value,
         uso: $('fc-uso').value, email: $('fc-em').value, extra: $('fc-ex').value, quitados: $('fc-qu').value }],
-        function (r) { res.innerHTML = '<div class="aviso ok">' + esc(r.mensaje) + '</div>'; setTimeout(buscarClientes, 900); }, res);
+        function (r) { res.innerHTML = '<div class="aviso ok">' + esc(r.mensaje) + '</div>'; setTimeout(refrescarClientes, 900); }, res);
       setTimeout(function () { b.disabled = false; }, 1500);
     };
     if ($('fc-csf')) $('fc-csf').onclick = function () { run('panelClienteCSF', [K, c.rfc], function (r) { abrirArchivo(r, $('fc-v')); }, $('fc-v')); };
-    if ($('fc-rev')) $('fc-rev').onclick = function () { run('panelClienteRevisado', [K, c.rfc], function () { res.innerHTML = '<div class="aviso ok">Marcado como revisado.</div>'; setTimeout(buscarClientes, 900); }, res); };
+    if ($('fc-rev')) $('fc-rev').onclick = function () { run('panelClienteRevisado', [K, c.rfc], function () { res.innerHTML = '<div class="aviso ok">Marcado como revisado.</div>'; setTimeout(refrescarClientes, 900); }, res); };
     if ($('fc-del')) $('fc-del').onclick = function () {
       if (!confirm('¿Borrar el cliente ' + c.rfc + '? Sus solicitudes y facturas se conservan.')) return;
-      run('panelClienteBorrar', [K, c.rfc], function (r) { res.innerHTML = '<div class="aviso ok">' + esc(r.mensaje) + '</div>'; setTimeout(buscarClientes, 900); }, res);
+      run('panelClienteBorrar', [K, c.rfc], function (r) { res.innerHTML = '<div class="aviso ok">' + esc(r.mensaje) + '</div>'; setTimeout(refrescarClientes, 900); }, res);
     };
   }
   $('qc').addEventListener('input', function () { clearTimeout(tc); tc = setTimeout(buscarClientes, 400); });
+
+  /* ===== Clientes: bandejas de trabajo (#13) ===== */
+  var BAN = null, BV = 'todos';
+  var BANDEJAS = [['todos', '👥 Todos'], ['revisar', '🔎 Por revisar'], ['alta', '➕ Por dar de alta'], ['modificar', '✏️ Por modificar'],
+    ['correo', '✉️ Correo nuevo'], ['csf', '📄 Sin CSF / +6 meses'], ['incompletos', '⚠️ Datos incompletos']];
+  function abrirClientes() { cargarBandejas(); if (BV === 'todos') buscarClientes(); }
+  function refrescarClientes() { cargarBandejas(); if (BV === 'todos') buscarClientes(); }
+  function cargarBandejas() {
+    run('panelBandejas', [K], function (r) {
+      BAN = r; if (!CLI) CLI = { regimenes: r.regimenes, usos: r.usos, lista: [] };
+      pintarTabsCli(); if (BV !== 'todos') pintarBandeja();
+    }, BV === 'todos' ? null : $('cli-lista'));
+  }
+  function pintarTabsCli() {
+    var c = BAN ? BAN.conteos : {};
+    $('cli-tabs').innerHTML = BANDEJAS.map(function (b) {
+      return '<button class="tab' + (BV === b[0] ? ' on' : '') + '" data-bv="' + b[0] + '">' + b[1] + (b[0] === 'todos' || !BAN ? '' : '<b>' + (c[b[0]] || 0) + '</b>') + '</button>';
+    }).join('');
+    var tot = BAN ? c.revisar + c.alta + c.modificar + c.correo : 0, nb = $('nb-cli');
+    nb.style.display = tot ? '' : 'none'; nb.textContent = tot;
+    $('qc-fila').style.display = BV === 'todos' ? 'flex' : 'none';
+  }
+  $('cli-tabs').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-bv]'); if (!b) return;
+    BV = b.dataset.bv; $('cli-form').innerHTML = ''; pintarTabsCli();
+    if (BV === 'todos') buscarClientes(); else if (BAN) pintarBandeja(); else cargarBandejas();
+  });
+  function tarjetaCli(c, i, extraMeta) {
+    return '<div class="card"><div class="top" data-bcli="' + i + '"><div><div class="nom">' + esc(c.nombre || '(sin nombre)') + '</div>' +
+      '<div class="meta">' + esc(c.rfc) + ' · ' + esc(c.email || 'sin correo') + (c.extra ? ' + ' + esc(c.extra) : '') + (extraMeta ? '<br>' + extraMeta : '') + '</div></div><span class="chips">' +
+      (c.revision === 'Pendiente de revisar' ? '<span class="pago p-cobrar">Por revisar</span>' : '') +
+      (c.constancia ? (c.csfVencida ? '<span class="pago p-cobrar">CSF +6 meses</span>' : '<span class="pago p-pagada">CSF ' + esc(c.fechaCSF) + '</span>') : '<span class="pago" style="background:#eee">Sin CSF</span>') +
+      '</span></div><div id="bz' + i + '"></div></div>';
+  }
+  function pintarBandeja() {
+    var l = BAN[BV] || [], h = '', vacio = '<div class="card vacio">🎉 Nada pendiente en esta bandeja.</div>';
+    var actividad = function (c) { return c.ultimaSolicitud ? 'Última solicitud: ' + esc(c.ultimaSolicitud) + (c.activo ? '' : ' (sin pedir factura hace +6 meses)') : 'Sin solicitudes'; };
+    if (BV === 'revisar') {
+      h = '<div class="meta" style="margin-bottom:8px">Clientes que cambiaron sus datos desde la app o la hoja. Ábrelos, revisa y pulsa «✔ Marcar revisado». Los cambios campo a campo están en «✏️ Por modificar».</div>' +
+        (l.length ? l.map(function (c, i) { return tarjetaCli(c, i, actividad(c)); }).join('') : vacio);
+    } else if (BV === 'csf' || BV === 'incompletos') {
+      h = '<div class="meta" style="margin-bottom:8px">' + (BV === 'csf' ? BAN.conteos.csfActivos + ' de ' + l.length + ' han pedido factura en los últimos 6 meses (salen primero). A esos les llega el recordatorio de la constancia el día 5 de cada mes.' :
+        'Clientes sin código postal, sin régimen fiscal válido o sin correo: la factura no se puede emitir bien hasta completarlos.') + '</div>' +
+        (l.length ? l.map(function (c, i) {
+          var falta = BV === 'incompletos' ? [!/^\d{5}$/.test(c.cp) ? 'CP' : '', !c.regimen ? 'régimen' : '', !c.email ? 'correo' : ''].filter(String) : [];
+          return tarjetaCli(c, i, (falta.length ? '<b style="color:var(--no)">Falta: ' + falta.join(', ') + '</b> · ' : '') + actividad(c));
+        }).join('') : vacio);
+    } else if (BV === 'alta') {
+      h = '<div class="meta" style="margin-bottom:8px">RFC que han pedido factura pero no están en la hoja Clientes. «Dar de alta» abre el formulario con los datos de su última solicitud.</div>' +
+        (l.length ? l.map(function (a, i) {
+          return '<div class="card"><div class="top"><div><div class="nom">' + esc(a.nombre || '(sin nombre)') + '</div><div class="meta">' + esc(a.rfc) + ' · ' + esc(a.email || 'sin correo') +
+            '<br>' + a.n + ' solicitud' + (a.n === 1 ? '' : 'es') + ' · última ' + esc(a.ultima) + ' (' + esc(a.id) + ')</div></div></div>' +
+            '<div class="acc"><button class="x-ok" data-alta="' + i + '">➕ Dar de alta</button></div><div id="bz' + i + '"></div></div>';
+        }).join('') : vacio);
+    } else if (BV === 'modificar') {
+      h = '<div class="meta" style="margin-bottom:8px">Cambios pendientes de la hoja <i>Cambios</i>. Los que hace el cliente ya están puestos: <b>✔ Aplicar</b> los da por buenos y <b>✖ Descartar</b> vuelve al valor anterior.</div>' +
+        (l.length ? l.map(function (m, i) {
+          return '<div class="card"><div class="nom">' + esc(m.nombre || m.rfc || '(sin RFC)') + ' <span class="meta">' + esc(m.rfc) + '</span></div>' +
+            '<div class="meta">' + esc(m.fecha) + ' · ' + esc(m.origen) + '</div>' +
+            '<div style="margin-top:6px"><b>' + esc(m.campo) + ':</b> <span style="text-decoration:line-through;color:var(--gris)">' + esc(m.antes || '(vacío)') + '</span> → <b>' + esc(m.ahora || '(vacío)') + '</b></div>' +
+            '<div class="acc"><button class="x-ok" data-cam="' + i + '" data-acc="aplicar">✔ ' + (m.revertible ? 'Aplicar' : 'Visto') + '</button>' +
+            (m.revertible ? '<button class="x-no" data-cam="' + i + '" data-acc="descartar">✖ Descartar</button>' : '') + '</div><div id="bz' + i + '"></div></div>';
+        }).join('') : vacio);
+    } else if (BV === 'correo') {
+      h = '<div class="meta" style="margin-bottom:8px">Clientes que pidieron la factura a <b>otro correo</b> distinto del registrado. Con un toque queda dado de alta en ese cliente (y puede entrar en «Mis facturas» con él).</div>' +
+        (l.length ? l.map(function (c, i) {
+          return '<div class="card"><div class="nom">' + esc(c.nombre || c.rfc) + ' <span class="meta">' + esc(c.rfc) + '</span></div>' +
+            '<div style="margin-top:4px">Correo nuevo: <b>' + esc(c.correo) + '</b></div><div class="meta">Registrado: ' + esc(c.registrado || '—') + ' · ' + c.n + ' solicitud' + (c.n === 1 ? '' : 'es') + ' (' + esc(c.ids.join(', ')) + ') · última ' + esc(c.ultima) + '</div>' +
+            '<div class="acc"><button class="x-ok" data-cn="' + i + '" data-acc="extra">➕ Añadir a este cliente</button><button class="x-em" data-cn="' + i + '" data-acc="principal">⭐ Hacer principal</button>' +
+            '<button class="x-re" data-cn="' + i + '" data-acc="ignorar">Ignorar</button></div><div id="bz' + i + '"></div></div>';
+        }).join('') : vacio);
+    }
+    $('cli-lista').innerHTML = h;
+  }
+  $('cli-lista').addEventListener('click', function (ev) {
+    if (BV === 'todos') return;
+    var el = ev.target, l = BAN[BV] || [];
+    var t = el.closest('[data-bcli]');
+    if (t) { var z = $('bz' + t.dataset.bcli); if (z.innerHTML) { z.innerHTML = ''; return; } formCliente(l[Number(t.dataset.bcli)], z); return; }
+    var a = el.closest('button[data-alta]');
+    if (a) { var x = l[Number(a.dataset.alta)], za = $('bz' + a.dataset.alta); if (za.innerHTML) { za.innerHTML = ''; return; }
+      formCliente({ _nuevo: true, rfc: x.rfc, nombre: x.nombre, email: x.email, uso: x.uso }, za); return; }
+    var cm = el.closest('button[data-cam]');
+    if (cm) { var m = l[Number(cm.dataset.cam)], zc = $('bz' + cm.dataset.cam);
+      if (cm.dataset.acc === 'descartar' && !confirm('¿Descartar el cambio? ' + m.campo + ' vuelve a «' + (m.antes || '(vacío)') + '».')) return;
+      cm.disabled = true;
+      run('panelCambio', [K, m.fila, cm.dataset.acc, { rfc: m.rfc, campo: m.campo, ahora: m.ahora }], function (r) {
+        zc.innerHTML = '<div class="aviso ok">' + (cm.dataset.acc === 'aplicar' ? 'Aplicado.' : 'Descartado.') + (r.nota ? ' ' + esc(r.nota) : '') + '</div>'; setTimeout(cargarBandejas, r.nota ? 3000 : 900);
+      }, zc); return; }
+    var cn = el.closest('button[data-cn]');
+    if (cn) { var c = l[Number(cn.dataset.cn)], zn = $('bz' + cn.dataset.cn);
+      cn.disabled = true;
+      run('panelCorreoNuevo', [K, c.rfc, c.correo, cn.dataset.acc], function (r) { zn.innerHTML = '<div class="aviso ok">' + esc(r.mensaje) + '</div>'; setTimeout(cargarBandejas, 1500); }, zn); }
+  });
   $('b-nuevo-cli').onclick = function () { if (!CLI) return; formCliente(null, $('cli-form')); };
   $('cli-lista').addEventListener('click', function (ev) {
+    if (BV !== 'todos') return;
     var t = ev.target.closest('[data-cli]'); if (!t) return;
     var i = Number(t.dataset.cli), cont = $('cf' + i);
     if (cont.innerHTML) { cont.innerHTML = ''; return; }
@@ -794,6 +843,7 @@
   };
   if (DUENA) { Array.prototype.forEach.call(document.querySelectorAll('.seg-prov'), function (b) { b.style.display = ''; }); run('cajaDatos', [K], function (r) { CAJA = r; marcarNb(); }, null); }
   run('panelComentarios', [K], function (r) { var nb = $('nb-coment'); nb.style.display = r.nuevos ? '' : 'none'; nb.textContent = r.nuevos; }, null);
+  if (DUENA) cargarBandejas();
   cargar();
 </script>
 </body>

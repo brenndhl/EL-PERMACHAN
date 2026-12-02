@@ -11,9 +11,9 @@
   header { background:var(--negro); color:var(--crema); padding:14px 16px; display:flex; align-items:center; gap:12px; border-bottom:3px solid var(--madera); }
   header img { width:46px; height:46px; border-radius:50%; box-shadow:0 0 0 2px var(--madera); }
   header b { font-size:20px; }
-  .tabs { display:flex; background:#2a2421; }
+  .tabs { display:grid; grid-template-columns:repeat(4, 1fr); background:#2a2421; }
   body { overflow-x:hidden; }
-  .tabs button { flex:1 1 0; min-width:0; border:0; background:none; color:#cbbfa8; font-size:12.5px; font-weight:700; padding:10px 2px; cursor:pointer; line-height:1.25; white-space:normal; }
+  .tabs button { min-width:0; border:0; background:none; color:#cbbfa8; font-size:12.5px; font-weight:700; padding:9px 2px; cursor:pointer; line-height:1.25; white-space:normal; overflow-wrap:anywhere; }
   .tabs button.on { background:var(--madera); color:#fff; }
   main { max-width:560px; margin:0 auto; padding:14px; }
   .card { background:#fff; border-radius:14px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.1); }
@@ -42,7 +42,7 @@
 </style>
 </head>
 <body>
-<header><img src="https://brenndhl.github.io/EL-PERMACHAN/logo-256.png" alt=""><div style="flex:1"><b>Caja</b><div class="nota" style="color:#cbbfa8" id="quien">Pagos, pedidos y corte</div></div>
+<header><img src="https://brenndhl.github.io/EL-PERMACHAN/logo-256.png" alt=""><div style="flex:1"><b>Caja</b><div class="nota" style="color:#cbbfa8" id="quien">Pagos, transferencias, pedidos y corte</div></div>
   <button id="b-salir" style="display:none;background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:8px 10px;font-size:14px">Cambiar</button></header>
 <div id="login" style="display:none;position:fixed;inset:0;background:#f5f1ea;z-index:9;padding:12vh 16px 0">
   <div class="card" style="max-width:420px;margin:0 auto;text-align:center">
@@ -52,7 +52,7 @@
   </div>
 </div>
 <div id="aviso-corte">⏰ Ya son las 5: haz el corte de hoy. Toca aquí.</div>
-<div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="rfc">🔎<br>RFC</button><button data-t="resp">💬<br>Respuestas</button></div>
+<div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="transf">📲<br>Transferencias</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="prov">🚚<br>Proveedores</button><button data-t="rfc">🔎<br>RFC</button><button data-t="resp">💬<br>Respuestas</button></div>
 <main>
   <section id="t-pagos">
     <div class="card">
@@ -103,7 +103,7 @@
       <details style="margin-top:12px"><summary style="font-weight:700;cursor:pointer">💵 Cuadrar también el efectivo (opcional)</summary>
         <div class="doble"><div><label>Fondo inicial ($)</label><input id="c-fondo" inputmode="decimal" placeholder="0.00"></div>
           <div><label>Ventas totales del día ($)</label><input id="c-ventas" inputmode="decimal" placeholder="Según el TPV"></div></div>
-        <div class="doble"><div><label>Transferencias ($)</label><input id="c-transf" inputmode="decimal" placeholder="0.00"></div>
+        <div class="doble"><div><label>Transferencias ($)</label><input id="c-transf" inputmode="decimal" placeholder="0.00"><div class="nota" id="c-transf-nota"></div></div>
           <div><label>Gastos pagados en efectivo ($)</label><input id="c-gastos" inputmode="decimal" placeholder="0.00"></div></div>
         <label>¿Qué gastos?</label><input id="c-detalle" placeholder="Ej. hielo, gas">
         <label>Efectivo contado en caja ($)</label><input id="c-contado" inputmode="decimal" placeholder="Lo que hay al contar">
@@ -126,73 +126,13 @@
       <div id="m-rfc"></div>
     </div>
   </section>
-  <section id="t-resp" class="oculto">
-<div class="card" id="rq">
-  <h2 style="margin-top:0">💬 ¿Qué le respondo al cliente?</h2>
-  <p class="nota">Pega o escribe lo que te dijo el cliente y toca <b>«¿Qué le respondo?»</b>. Te sale la respuesta lista: la puedes cambiar y con <b>Copiar</b> la pegas en WhatsApp.</p>
-  <textarea id="rq-msg" style="width:100%;min-height:90px;font-size:16px;padding:10px;border:1px solid #c9bfa8;border-radius:10px;font-family:inherit" placeholder="Ej.: Hola, ¿cómo saco mi factura? Ya pasaron 5 días y no me llega"></textarea>
-  <button type="button" id="rq-btn" style="width:100%;padding:14px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:#141110;color:#f3ead6;margin-top:10px;cursor:pointer">💡 ¿Qué le respondo?</button>
-  <div id="rq-res"></div>
-  <details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">📚 Ver todas las respuestas</summary><div id="rq-todas"></div></details>
-</div>
-<script>
-(function () {
-  var R = [
-    { t: '🧾 Quiere una factura', k: ['factura', 'facturar', 'facturacion', 'cfdi', 'como saco', 'como pido', 'solicitar', 'pedir', 'deducible', 'rfc'],
-      r: 'Hola, con gusto. Puede pedir su factura desde nuestra app (https://brenndhl.github.io/EL-PERMACHAN/): escriba su RFC, el número del ticket (abajo a la derecha, por ejemplo #1-48349), la forma de pago y suba una foto del ticket. Le llegará un correo confirmando que la recibimos. Normalmente tarda de 1 a 3 días hábiles. ¡Gracias por visitarnos!' },
-    { t: '⏳ No le ha llegado / cuánto tarda', k: ['no me llega', 'no ha llegado', 'no llego', 'cuando', 'cuanto tarda', 'tarda', 'dias', 'todavia', 'aun no', 'sigo esperando', 'esperando', 'ya pasaron'],
-      r: 'Hola, las facturas tardan normalmente de 1 a 3 días hábiles. Cuando está lista le llega un correo «¡Ya está tu factura!» y también la puede descargar en la app, en Mis facturas. Si ya pasaron más de 3 días hábiles, ¿me confirma su RFC y el número del ticket para revisarlo?' },
-    { t: '📥 No encuentra o no puede descargar', k: ['descargar', 'bajar', 'donde veo', 'donde esta', 'no encuentro', 'pdf', 'xml', 'perdi', 'borre', 'otra vez', 'reenviar', 'reenvien', 'mandar de nuevo'],
-      r: 'Hola, en la app entre a «Mis facturas», escriba su RFC, elija su correo y ponga el código de 6 cifras que le enviamos. Ahí verá cada factura con los botones para bajar el PDF y el XML cuando quiera.' },
-    { t: '✉️ No le llega el código', k: ['codigo', 'clave', 'no recibo', 'spam', 'correo no', 'no me llega el correo', 'verificacion'],
-      r: 'Hola, revise por favor la carpeta de spam o promociones de su correo. El código caduca a los 15 minutos y puede pedir otro. Si sigue sin llegar, dígame el correo que usó y lo revisamos.' },
-    { t: '📄 Constancia de Situación Fiscal', k: ['constancia', 'situacion fiscal', 'csf', 'cedula', 'tengo que mandar', 'documento'],
-      r: 'Hola, la constancia solo hace falta la primera vez. Si ya le hemos facturado antes, ya tenemos sus datos y no hace falta enviarla. Cada 6 meses le pedimos que la actualice desde la app, en Mis facturas → Mis datos.' },
-    { t: '✏️ Datos equivocados / corregir', k: ['equivoque', 'error', 'mal', 'incorrect', 'corregir', 'cambiar', 'razon social', 'codigo postal', 'regimen', 'uso cfdi', 'cancelar', 'refacturar'],
-      r: 'Hola, no hay problema. Entre a la app, en Mis facturas → Mis datos, corrija sus datos y suba su constancia actualizada. Si la factura ya salió con el dato equivocado, dígame el número del ticket y le pedimos a la contadora que la corrija.' },
-    { t: '❌ Le rechazaron la solicitud', k: ['rechaz', 'no se pudo', 'no procede', 'negaron', 'por que no'],
-      r: 'Hola, en el correo que le enviamos y en la app (Mis facturas) aparece el motivo, por ejemplo ticket de otro mes o RFC que no coincide. Corrija ese dato y vuelva a pedirla. Si necesita ayuda, escríbame el motivo que le aparece.' },
-    { t: '🧍 Persona física o moral', k: ['fisica', 'moral', 'empresa', 'persona', '12', '13'],
-      r: 'Hola, si la factura es a su nombre es persona física (su RFC tiene 13 letras y números). Si es a nombre de una empresa es persona moral (el RFC tiene 12). Al pedirla en la app se lo pregunta y se comprueba con el RFC.' },
-    { t: '🗓️ Ticket de otro mes', k: ['mes pasado', 'otro mes', 'antiguo', 'viejo', 'semana pasada', 'hace un mes', 'del mes'],
-      r: 'Hola, escríbame por favor la fecha y el número del ticket y lo revisamos con la contadora para decirle si todavía se puede facturar.' },
-    { t: '💳 Pago con tarjeta / forma de pago', k: ['tarjeta', 'efectivo', 'transferencia', 'forma de pago', 'pague con', 'debito', 'credito'],
-      r: 'Hola, al pedir la factura en la app elija la forma de pago con la que pagó (efectivo, tarjeta de débito o de crédito). Si no está seguro, viene en su ticket.' },
-    { t: '🔎 Otra cosa', k: [],
-      r: 'Hola, gracias por escribirnos. Déjeme revisarlo y le respondo en cuanto tenga la información.' }
-  ];
-  function $q(id) { return document.getElementById(id); }
-  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
-  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-  function bloque(i, abierto) {
-    var x = R[i];
-    return '<div style="border:1px solid #e5dccb;border-radius:12px;padding:12px;margin-top:10px;background:#fffdf8">' +
-      '<b>' + esc(x.t) + '</b><textarea id="rq-t' + i + abierto + '" style="width:100%;min-height:120px;margin-top:8px;font-size:16px;padding:10px;border:1px solid #c9bfa8;border-radius:8px;font-family:inherit">' + esc(x.r) + '</textarea>' +
-      '<button type="button" data-rqc="rq-t' + i + abierto + '" style="width:100%;padding:12px;font-size:16px;font-weight:700;border:0;border-radius:10px;background:#1e6b3a;color:#fff;margin-top:6px;cursor:pointer">📋 Copiar respuesta</button></div>';
-  }
-  function sugerir() {
-    var m = norm($q('rq-msg').value);
-    if (m.trim().length < 3) { $q('rq-res').innerHTML = '<p class="nota" style="color:#b3261e">Escribe o pega primero lo que te dijo el cliente.</p>'; return; }
-    var pts = R.map(function (x, i) { return { i: i, p: x.k.reduce(function (a, k) { return a + (m.indexOf(norm(k)) >= 0 ? (k.length > 6 ? 2 : 1) : 0); }, 0) }; })
-      .filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; });
-    if (!pts.length) pts = [{ i: R.length - 1 }];
-    $q('rq-res').innerHTML = '<p class="nota" style="margin:12px 0 0">Te sugiero esta respuesta:</p>' + bloque(pts[0].i, 's') +
-      (pts.length > 1 ? '<p class="nota" style="margin:12px 0 0">También podría ser:</p>' + pts.slice(1, 3).map(function (x) { return bloque(x.i, 'o'); }).join('') : '') +
-      '<p class="nota" style="margin-top:10px">Si no encaja, avisa a Brenda.</p>';
-  }
-  $q('rq-btn').onclick = sugerir;
-  $q('rq-todas').innerHTML = R.map(function (x, i) { return bloque(i, 'a'); }).join('');
-  $q('rq').addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-rqc]'); if (!b) return;
-    var t = $q(b.dataset.rqc); t.select();
-    var ok = function () { b.textContent = '✔ Copiado'; setTimeout(function () { b.textContent = '📋 Copiar respuesta'; }, 1500); };
-    if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, function () { document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); }
-  });
-})();
-</script>
-
-  </section>
+  <section id="t-transf" class="oculto"><div id="transf-cont"></div></section>
+  <section id="t-prov" class="oculto"><div id="prov-cont"></div></section>
+  <section id="t-resp" class="oculto"><div id="resp-cont"></div></section>
 </main>
+<?!= incluir_('ProveedoresUI') ?>
+<?!= incluir_('TransferenciasUI') ?>
+<?!= incluir_('RespuestasUI') ?>
 <script>
   var K = <?= clave ?>, D = null, CAJERA = null;
   try { CAJERA = JSON.parse(localStorage.getItem('ep_cajera') || 'null'); } catch (e) { CAJERA = null; }
@@ -211,8 +151,20 @@
   document.querySelector('.tabs').onclick = function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    ['pagos', 'pedidos', 'corte', 'rfc', 'resp'].forEach(function (t) { $('t-' + t).classList.toggle('oculto', b.dataset.t !== t); });
+    ['pagos', 'transf', 'pedidos', 'corte', 'prov', 'rfc', 'resp'].forEach(function (t) { $('t-' + t).classList.toggle('oculto', b.dataset.t !== t); });
+    montarModulo(b.dataset.t);
   };
+  // Pestañas compartidas con Administración (se cargan la primera vez que se abren)
+  var MONTADOS = {};
+  function montarModulo(t) {
+    if (MONTADOS[t]) { if (t === 'transf') EP_TRANSF.recargar(); if (t === 'prov') EP_PROV.recargar(); return; }
+    var o = { K: K, cajera: function () { return cod(); }, salir: function () { salir(); } };
+    if (t === 'transf') { o.alGuardar = function () { cargar(); }; EP_TRANSF.montar($('transf-cont'), o); }
+    else if (t === 'prov') EP_PROV.montar($('prov-cont'), o);
+    else if (t === 'resp') EP_RESP.montar($('resp-cont'), o);
+    else return;
+    MONTADOS[t] = true;
+  }
 
 
   function cargar() {
@@ -247,6 +199,7 @@
       if (cs.saldo) $('saldo').textContent = mxn(cs.saldo.total);
       if (cs.mes) $('saldo-mes').textContent = 'Este mes: cobrado con tarjeta ' + mxn(cs.mes.tarjeta) + ' · comisión Getnet ' + mxn(cs.mes.comision) + ' · llegan ' + mxn(cs.mes.neto) + ' · pagos a proveedores −' + mxn(cs.mes.pagos || 0);
       PAGOS_HOY = cs.pagosHoy || 0; PAGOS_HOY_DET = cs.pagosHoyDetalle || '';
+      ponerTransf();
       calcular();
       $('l-cortes').innerHTML = cl.length ? cl.slice(0, 31).map(function (c) {
         var efe = c.contado === null ? '' : (Math.abs(c.diferencia) < 0.5 ? '<span class="chip c-Pagado">Efectivo cuadra</span>' : '<span class="chip c-Pendiente">' + (c.diferencia > 0 ? 'Sobra' : 'Falta') + ' ' + mxn(Math.abs(c.diferencia)) + '</span>');
@@ -316,6 +269,15 @@
       (hay ? '<div class="tot ' + (Math.abs(dif) < 0.5 ? 'dif-ok"><span>✔ Cuadra' : 'dif-mal"><span>' + (dif > 0 ? 'Sobran' : 'Faltan')) + '</span><span>' + mxn(Math.abs(dif)) + '</span></div>' : '');
   }
   ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-contado'].forEach(function (id) { $(id).addEventListener('input', calcular); });
+  // Transferencias apuntadas en la pestaña 📲 de ese día: se ponen solas en el corte (se pueden cambiar).
+  var TRANSF_AUTO = true;
+  $('c-transf').addEventListener('input', function () { TRANSF_AUTO = false; });
+  $('c-fecha').addEventListener('change', function () { TRANSF_AUTO = TRANSF_AUTO || !$('c-transf').value; ponerTransf(); calcular(); });
+  function ponerTransf() {
+    var d = D && D.transfPorDia && D.transfPorDia[$('c-fecha').value];
+    $('c-transf-nota').textContent = d ? 'Apuntadas en 📲 Transferencias: ' + mxn(d.total) + ' (' + d.n + ')' : '';
+    if (TRANSF_AUTO) $('c-transf').value = d ? d.total.toFixed(2) : '';
+  }
   (function () { var d = new Date(); $('c-fecha').value = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
   calcular();
   $('b-corte').onclick = function () {
@@ -329,7 +291,7 @@
           if (r.pagos) t += ' Pagos a proveedores de ese día: −' + mxn(r.pagos) + '. Queda ' + mxn(r.neto - r.pagos) + '.';
           if (r.diferencia !== '') t += Math.abs(r.diferencia) < 0.5 ? ' El efectivo cuadra ✔' : (r.diferencia > 0 ? ' Sobran ' : ' Faltan ') + mxn(Math.abs(r.diferencia)) + ' en efectivo.';
           msg('m-corte', t, 'ok');
-          ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); calcular(); cargar();
+          ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); TRANSF_AUTO = true; calcular(); cargar();
         }, function (e) { msg('m-corte', e); }, btn);
     });
   };
