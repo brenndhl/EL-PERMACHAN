@@ -1,0 +1,109 @@
+<!-- Pagos por transferencia (#12). Se incluye en Caja.html y PanelAdmin.html con incluir_('TransferenciasUI')
+     Usa los estilos .epm-* de ProveedoresUI (se incluye antes). -->
+<script>
+window.EP_TRANSF = (function () {
+  var S = null;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function mxn(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fb(f) { var p = String(f).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : f; }
+  function q(sel) { return S.cont.querySelector(sel); }
+  function aviso(zona, t, tipo) { if (zona) zona.innerHTML = t ? '<div class="epm-msg ' + (tipo || 'err') + '">' + esc(t) + '</div>' : ''; }
+  function run(fn, args, ok, zona, btn) {
+    var t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+    var r = google.script.run.withSuccessHandler(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = t; }
+      if (res && res.cajera === false) { S.salir(); return; }
+      if (!res || res.ok === false) return aviso(zona, (res && res.error) || 'Error.');
+      ok(res);
+    }).withFailureHandler(function (e) { if (btn) { btn.disabled = false; btn.textContent = t; } aviso(zona, (e && e.message) || 'Sin conexión. Inténtalo de nuevo.'); });
+    r[fn].apply(r, args);
+  }
+  function sumarDias(ymd, n) { var d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
+  function montar(cont, opts) {
+    S = { cont: cont, K: opts.K, cajera: opts.cajera || function () { return ''; }, salir: opts.salir || function () {}, alGuardar: opts.alGuardar || function () {}, datos: null, filtro: {} };
+    cont.innerHTML = '<div class="epm-card"><b style="font-size:18px">📲 Pago por transferencia</b>' +
+      '<div class="epm-meta">Apunta cada pago que un cliente hace por transferencia. Lo ve Administración al momento.</div>' +
+      '<label class="epm-lab">Monto ($)</label><input class="epm-in" data-t="monto" inputmode="decimal" placeholder="0.00" style="font-size:22px;font-weight:700">' +
+      '<div class="epm-dos"><div><label class="epm-lab">Fecha del pago</label><input class="epm-in" type="date" data-t="fecha"></div>' +
+      '<div><label class="epm-lab">Quién paga (opcional)</label><input class="epm-in" data-t="nombre" placeholder="Nombre"></div></div>' +
+      '<button class="epm-btn" type="button" data-t="ok" style="width:100%;padding:14px;margin-top:12px;font-size:16px">Guardar transferencia</button><div data-t="r"></div></div>' +
+      '<div data-t="filtro"></div><div data-t="lista"><div class="epm-card">Cargando…</div></div>';
+    q('[data-t=ok]').onclick = guardar;
+    q('[data-t=monto]').addEventListener('keydown', function (e) { if (e.key === 'Enter') guardar(); });
+    cont.addEventListener('click', clic);
+    cargar();
+  }
+  function cargar() {
+    if (!S) return;
+    run('transfDatos', [S.K, S.filtro], function (r) {
+      S.datos = r;
+      if (!q('[data-t=fecha]').value) q('[data-t=fecha]').value = r.hoy;
+      q('[data-t=fecha]').max = r.hoy;
+      pintarFiltro(); pintar();
+    }, q('[data-t=lista]'));
+  }
+  function guardar() {
+    var b = q('[data-t=ok]'), z = q('[data-t=r]'); aviso(z, '');
+    run('transfNueva', [S.K, { monto: q('[data-t=monto]').value, fecha: q('[data-t=fecha]').value, nombre: q('[data-t=nombre]').value }, S.cajera()], function (res) {
+      aviso(z, '✔ Guardada: ' + mxn(res.monto) + ' del ' + fb(res.fecha) + ' (' + res.id + ').', 'ok');
+      q('[data-t=monto]').value = ''; q('[data-t=nombre]').value = '';
+      S.alGuardar(res); cargar();
+    }, z, b);
+  }
+  function pintarFiltro() {
+    var r = S.datos, f = q('[data-t=filtro]');
+    if (!r.duena) { f.innerHTML = ''; return; }
+    if (f.innerHTML) return;
+    f.innerHTML = '<div class="epm-card"><b>Filtrar por fechas</b><div class="epm-acc">' +
+      '<button class="epm-btn sec" type="button" data-tp="0">Hoy</button><button class="epm-btn sec" type="button" data-tp="6">7 días</button>' +
+      '<button class="epm-btn sec" type="button" data-tp="mes">Este mes</button><button class="epm-btn sec" type="button" data-tp="29">30 días</button></div>' +
+      '<div class="epm-dos" style="margin-top:6px"><div><label class="epm-lab">Desde</label><input class="epm-in" type="date" data-t="desde" value="' + esc(r.desde) + '"></div>' +
+      '<div><label class="epm-lab">Hasta</label><input class="epm-in" type="date" data-t="hasta" value="' + esc(r.hasta) + '"></div></div></div>';
+    ['desde', 'hasta'].forEach(function (k) { q('[data-t=' + k + ']').addEventListener('change', function () { S.filtro = { desde: q('[data-t=desde]').value, hasta: q('[data-t=hasta]').value }; cargar(); }); });
+  }
+  function pintar() {
+    var r = S.datos;
+    var porDia = {}; r.lista.forEach(function (t) { (porDia[t.fecha] = porDia[t.fecha] || []).push(t); });
+    var h = '<div class="epm-card" style="background:#141110;color:#f3ead6"><div style="font-size:14px;color:#cbbfa8">Transferencias de hoy (' + fb(r.hoy) + ')</div>' +
+      '<div style="font-size:30px;font-weight:800">' + mxn(r.totalHoy) + '</div><div style="font-size:14px;color:#cbbfa8">' + r.nHoy + ' pago' + (r.nHoy === 1 ? '' : 's') +
+      (r.duena ? ' · En el filtro: ' + mxn(r.total) + ' (' + r.n + ')' : ' · Últimos 30 días: ' + mxn(r.total) + ' (' + r.n + ')') + '</div></div>';
+    if (!r.lista.length) h += '<div class="epm-card epm-meta" style="text-align:center">Todavía no hay transferencias en estas fechas.</div>';
+    r.dias.forEach(function (d) {
+      h += '<div class="epm-card"><div class="epm-top"><b>' + (d.fecha === r.hoy ? 'Hoy · ' : '') + fb(d.fecha) + '</b><b>' + mxn(d.total) + '</b></div>' +
+        (porDia[d.fecha] || []).map(function (t) {
+          var i = r.lista.indexOf(t);
+          return '<div style="border-top:1px solid #eee;padding:8px 0"><div class="epm-top"><div><b>' + mxn(t.monto) + '</b>' + (t.nombre ? ' · ' + esc(t.nombre) : '') +
+            '<div class="epm-meta" style="font-size:12px">' + esc(t.id) + ' · ' + esc(t.por) + ' · ' + esc(t.registrado) + '</div></div>' +
+            (r.duena ? '<span style="white-space:nowrap"><button class="epm-btn sec" type="button" data-te="' + i + '" style="padding:6px 10px">✏️</button> ' +
+              '<button class="epm-btn no" type="button" data-td="' + i + '" style="padding:6px 10px">🗑</button></span>' : '') + '</div><div data-tz="' + i + '"></div></div>';
+        }).join('') + '</div>';
+    });
+    q('[data-t=lista]').innerHTML = h;
+  }
+  function clic(ev) {
+    var b = ev.target.closest ? ev.target.closest('button') : null; if (!b || !S.cont.contains(b) || !S.datos) return;
+    if (b.dataset.tp !== undefined) {
+      var hoy = S.datos.hoy, desde = b.dataset.tp === 'mes' ? hoy.slice(0, 8) + '01' : sumarDias(hoy, -Number(b.dataset.tp));
+      q('[data-t=desde]').value = desde; q('[data-t=hasta]').value = hoy; S.filtro = { desde: desde, hasta: hoy }; cargar(); return;
+    }
+    if (b.dataset.td !== undefined) {
+      var t = S.datos.lista[Number(b.dataset.td)];
+      if (!confirm('¿Borrar la transferencia de ' + mxn(t.monto) + ' del ' + fb(t.fecha) + (t.nombre ? ' (' + t.nombre + ')' : '') + '?')) return;
+      run('transfBorrar', [S.K, t.id], function () { cargar(); }, q('[data-tz="' + b.dataset.td + '"]'), b); return;
+    }
+    if (b.dataset.te !== undefined) {
+      var i = b.dataset.te, x = S.datos.lista[Number(i)], z = q('[data-tz="' + i + '"]');
+      if (z.innerHTML) { z.innerHTML = ''; return; }
+      z.innerHTML = '<div class="epm-dos" style="grid-template-columns:1fr 1fr 1.4fr;margin-top:6px"><input class="epm-in" data-x="monto" inputmode="decimal" value="' + x.monto + '">' +
+        '<input class="epm-in" type="date" data-x="fecha" value="' + esc(x.fecha) + '"><input class="epm-in" data-x="nombre" value="' + esc(x.nombre) + '" placeholder="Quién paga"></div>' +
+        '<div class="epm-acc"><button class="epm-btn ok" type="button" data-x="ok">💾 Guardar corrección</button></div><div data-x="r"></div>';
+      z.querySelector('[data-x=ok]').onclick = function () {
+        var g = function (k) { return z.querySelector('[data-x=' + k + ']').value; };
+        run('transfEditar', [S.K, x.id, { monto: g('monto'), fecha: g('fecha'), nombre: g('nombre') }], function () { cargar(); }, z.querySelector('[data-x=r]'), this);
+      };
+    }
+  }
+  return { montar: montar, recargar: cargar };
+})();
+</script>
