@@ -851,18 +851,31 @@ function panelPagoTipo(k, id, tipo) {
 }
 
 /** Informe de la cuenta de la tarjeta: desde el saldo de partida, cortes (validados o no), pagos a proveedores, compras de pedidos y comprobaciones. */
-function informeCaja(k) {
+/** Informe de la cuenta de la tarjeta. f = {desde, hasta} ('yyyy-mm-dd', opcionales): sin fechas, desde el saldo inicial hasta hoy.
+ *  El «Dinero en la tarjeta» siempre es el total acumulado; las tablas y el resumen del periodo usan solo las fechas elegidas. */
+function informeCaja(k, f) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
-  const s = saldoTarjeta_();
-  const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date && ymd_(r['Fecha']) >= s.desde)
+  const s = saldoTarjeta_(), hoy = ymd_(new Date());
+  f = f || {};
+  const ok = x => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ''));
+  let desde = ok(f.desde) ? String(f.desde) : s.desde, hasta = ok(f.hasta) ? String(f.hasta) : hoy;
+  if (desde > hasta) { const t = desde; desde = hasta; hasta = t; }
+  const enRango = d => d && d >= desde && d <= hasta;
+  const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date && enRango(ymd_(r['Fecha'])))
     .sort((a, b) => a['Fecha'].getTime() - b['Fecha'].getTime()).map(corteFila_);
-  const pagos = pagosPagados_().filter(p => p.dia >= s.desde).sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
+  const pagos = pagosPagados_().filter(p => enRango(p.dia)).sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
+  const sum = (l, fn) => r2_(l.reduce((a, x) => a + (Number(fn(x)) || 0), 0));
+  const pProv = sum(pagos.filter(p => p.tipo !== 'Compra de pedido'), p => p.importe), pPed = sum(pagos.filter(p => p.tipo === 'Compra de pedido'), p => p.importe);
+  const entro = sum(cortes, c => c.cuenta);
+  const periodo = { desde: desde, hasta: hasta, completo: desde === s.desde && hasta === hoy, cortes: cortes.length, validados: cortes.filter(c => c.validado).length,
+    tarjeta: sum(cortes, c => c.tarjeta), comision: sum(cortes, c => c.comision), entro: entro, pagosProveedor: pProv, pagosPedido: pPed, pagos: r2_(pProv + pPed),
+    resultado: r2_(entro - pProv - pPed) };
   const pend = leerTabla_(hojaPagoProv_()).filter(r => r['ID'] && r['Estado'] !== 'Pagado');
   const ped = leerTabla_(hojaPedidos_()).filter(r => r['ID']);
-  return { ok: true, saldo: s, cortes: cortes, pagos: pagos, arqueos: arqueos_(),
+  return { ok: true, saldo: s, periodo: periodo, desde: desde, hasta: hasta, cortes: cortes, pagos: pagos, arqueos: arqueos_(),
     pendientes: { n: pend.length, total: r2_(pend.reduce((a, r) => a + num_(r['Importe']), 0)) },
     pedidos: { porPedir: ped.filter(r => r['Estado'] === 'Pendiente').length, enCamino: ped.filter(r => r['Estado'] === 'Pedido').length, recibidos: ped.filter(r => r['Estado'] === 'Recibido').length },
-    hoy: ymd_(new Date()) };
+    hoy: hoy };
 }
 
 function arqueos_() {
@@ -1113,10 +1126,10 @@ function instalarExtras() {
 }
 
 /* ===================== Informe de caja en PDF (para compartir) ===================== */
-function informePdfBlob_(k) {
-  const r = informeCaja(k);
+function informePdfBlob_(k, f) {
+  const r = informeCaja(k, f);
   if (!r.ok) throw new Error(r.error || 'Sin permiso');
-  const s = r.saldo, neg = String(cfg_().NOMBRE_NEGOCIO || 'El Permachan');
+  const s = r.saldo, P = r.periodo, neg = String(cfg_().NOMBRE_NEGOCIO || 'El Permachan');
   const m = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MXN';
   const fb = f => { const q = String(f || '').split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : String(f || ''); };
   const e = esc_;
@@ -1128,48 +1141,51 @@ function informePdfBlob_(k) {
     'table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #e5dccb;text-align:left;vertical-align:top}th{background:#f6f1e7;font-size:10px}' +
     '.n{text-align:right;white-space:nowrap}.tot td{font-weight:bold;background:#f6f1e7;border-top:2px solid #141110}.m{color:#6b625a;font-size:9px}.ok{color:#1f7a3a}.no{color:#b3261e}.pie{margin-top:18px;font-size:9px;color:#6b625a}';
   let h = '<html><head><meta charset="utf-8"><style>' + css + '</style></head><body>' +
-    '<div class="cab"><h1>Informe de caja · ' + e(neg) + '</h1><div>Cuenta de la tarjeta (Santander) del ' + fb(s.desde) + ' al ' + fb(r.hoy) + ' · generado el ' + hoy + '</div></div>' +
-    '<h2>Resumen</h2><table>' +
-    fila('Saldo inicial (' + fb(s.desde) + ')', m(s.inicial)) +
-    fila('+ Entró por tarjeta · ' + s.cortes + ' cortes (' + s.validados + ' validados en Santander)', m(s.netos)) +
-    fila('− Pagos a proveedores', m(s.pagosProveedor)) +
-    fila('− Compras de pedidos (tickets)', m(s.pagosPedido)) +
-    fila('= Dinero en la tarjeta según el sistema', m(s.total), true) + '</table>' +
+    '<div class="cab"><h1>Informe de caja · ' + e(neg) + '</h1><div>Cuenta de la tarjeta (Santander) del ' + fb(P.desde) + ' al ' + fb(P.hasta) + ' · generado el ' + hoy + '</div></div>' +
+    '<h2>Resumen del periodo</h2><table>' +
+    fila('Ventas con tarjeta · ' + P.cortes + ' cortes (' + P.validados + ' validados en Santander)', m(P.tarjeta)) +
+    fila('− Comisión Getnet', m(P.comision)) +
+    fila('+ Entró a la cuenta', m(P.entro)) +
+    fila('− Pagos a proveedores', m(P.pagosProveedor)) +
+    fila('− Compras de pedidos (tickets)', m(P.pagosPedido)) +
+    fila('= Resultado del periodo', m(P.resultado), true) + '</table>' +
+    '<table style="margin-top:8px">' + fila('Dinero en la tarjeta hoy según el sistema (desde el saldo inicial del ' + fb(s.desde) + ')', m(s.total), true) + '</table>' +
     '<table style="margin-top:8px">' +
     fila('Última comprobación con Santander', ult ? e(ult.fecha) + ' · ' + m(ult.real) + ' · ' + (Math.abs(ult.diferencia) < 1 ? '<span class="ok">cuadró</span>' : '<span class="no">' + (ult.diferencia > 0 ? 'sobraban ' : 'faltaban ') + m(Math.abs(ult.diferencia)) + '</span>') : 'todavía no') +
     fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + m(r.pendientes.total)) +
     fila('Pedidos', r.pedidos.porPedir + ' por pedir · ' + r.pedidos.enCamino + ' en camino · ' + r.pedidos.recibidos + ' recibidos') + '</table>' +
-    (s.cortes > s.validados ? '<p class="no">Hay ' + (s.cortes - s.validados) + ' cortes sin validar con Santander: se cuentan con lo que calculó la caja.</p>' : '');
+    (P.cortes > P.validados ? '<p class="no">Hay ' + (P.cortes - P.validados) + ' cortes sin validar con Santander en este periodo: se cuentan con lo que calculó la caja.</p>' : '');
   h += '<h2>Cortes de caja</h2>' + (r.cortes.length ? '<table><tr><th>Día</th><th>Registró</th><th class="n">Débito</th><th class="n">Crédito</th><th class="n">Comisión</th><th class="n">Debe llegar</th><th class="n">Llegó (Santander)</th></tr>' +
     r.cortes.map(c => '<tr><td><b>' + fb(c.fecha) + '</b></td><td>' + e(c.por) + '<div class="m">' + e(c.registrado) + '</div></td><td class="n">' + m(c.debito) + '</td><td class="n">' + m(c.credito) + '</td><td class="n">' + m(c.comision) + '</td><td class="n">' + m(c.neto) + '</td><td class="n">' +
       (c.validado ? '<b>' + m(c.real) + '</b> <span class="ok">✔</span>' + (Math.abs(c.real - c.neto) >= 0.5 ? '<div class="no">' + (c.real > c.neto ? '+' : '−') + m(Math.abs(c.real - c.neto)) + '</div>' : '') : '<span class="m">sin validar</span>') + '</td></tr>').join('') +
-    '<tr class="tot"><td colspan="6">Total que cuenta</td><td class="n">' + m(s.netos) + '</td></tr></table>' : '<p class="m">Sin cortes.</p>');
+    '<tr class="tot"><td colspan="6">Total que cuenta</td><td class="n">' + m(P.entro) + '</td></tr></table>' : '<p class="m">Sin cortes en este periodo.</p>');
   h += '<h2>Pagos hechos</h2>' + (r.pagos.length ? '<table><tr><th>Pagado</th><th>Tipo</th><th>Proveedor</th><th>Concepto</th><th class="n">Importe</th></tr>' +
     r.pagos.map(q => '<tr><td>' + e(String(q.pagado).slice(0, 10)) + '</td><td>' + e(q.tipo) + '</td><td><b>' + e(q.proveedor) + '</b></td><td>' + e(q.concepto || '') + (q.por ? '<div class="m">' + e(q.por) + '</div>' : '') + '</td><td class="n">' + m(q.importe) + '</td></tr>').join('') +
-    '<tr><td colspan="4">Proveedores</td><td class="n">' + m(s.pagosProveedor) + '</td></tr><tr><td colspan="4">Compras de pedidos</td><td class="n">' + m(s.pagosPedido) + '</td></tr>' +
-    '<tr class="tot"><td colspan="4">Total pagado</td><td class="n">' + m(s.pagos) + '</td></tr></table>' : '<p class="m">Sin pagos en este periodo.</p>');
+    '<tr><td colspan="4">Proveedores</td><td class="n">' + m(P.pagosProveedor) + '</td></tr><tr><td colspan="4">Compras de pedidos</td><td class="n">' + m(P.pagosPedido) + '</td></tr>' +
+    '<tr class="tot"><td colspan="4">Total pagado</td><td class="n">' + m(P.pagos) + '</td></tr></table>' : '<p class="m">Sin pagos en este periodo.</p>');
   if ((r.arqueos || []).length) h += '<h2>Comprobaciones con Santander</h2><table><tr><th>Fecha</th><th class="n">Santander</th><th class="n">Sistema</th><th>Resultado</th></tr>' +
     r.arqueos.map(a => '<tr><td>' + e(a.fecha) + (a.nota ? '<div class="m">' + e(a.nota) + '</div>' : '') + '</td><td class="n">' + m(a.real) + '</td><td class="n">' + (a.calculado === null ? '—' : m(a.calculado)) + '</td><td>' +
       (a.diferencia === null ? 'saldo inicial' : Math.abs(a.diferencia) < 1 ? '<span class="ok">cuadra</span>' : '<span class="no">' + (a.diferencia > 0 ? 'sobran ' : 'faltan ') + m(Math.abs(a.diferencia)) + '</span>') + '</td></tr>').join('') + '</table>';
   h += '<div class="pie">Importes en pesos mexicanos. Comisiones Getnet con IVA incluido. Informe generado automáticamente por la app de ' + e(neg) + '.</div></body></html>';
-  const nombre = 'Informe_caja_' + neg.replace(/[^A-Za-z0-9]+/g, '_') + '_' + r.hoy + '.pdf';
+  const nombre = 'Informe_caja_' + neg.replace(/[^A-Za-z0-9]+/g, '_') + '_' + P.desde + '_a_' + P.hasta + '.pdf';
   return Utilities.newBlob(h, 'text/html', 'informe.html').getAs('application/pdf').setName(nombre);
 }
 
 /** Descarga: devuelve el PDF en base64 para que el navegador lo guarde. */
-function informeCajaPdf(k) {
+function informeCajaPdf(k, f) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
-  const b = informePdfBlob_(k);
+  const b = informePdfBlob_(k, f);
   return { ok: true, nombre: b.getName(), b64: Utilities.base64Encode(b.getBytes()) };
 }
 
 /** Enviar el PDF por correo (por ejemplo al jefe). El correo lo escribe la administradora. */
-function informeCajaEnviar(k, correo, nota) {
+function informeCajaEnviar(k, correo, nota, f) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
   const lista = String(correo || '').split(/[,;\s]+/).map(x => x.trim()).filter(emailValido_);
   if (!lista.length) return { ok: false, error: 'Escribe un correo válido.' };
-  const b = informePdfBlob_(k), neg = String(cfg_().NOMBRE_NEGOCIO || 'El Permachan');
-  enviarCorreo_(lista.join(','), 'Informe de caja — ' + neg, '<div style="font-family:Arial,sans-serif;font-size:15px">' +
+  const b = informePdfBlob_(k, f), neg = String(cfg_().NOMBRE_NEGOCIO || 'El Permachan');
+  const per = (f && f.desde && f.hasta) ? ' (' + String(f.desde).split('-').reverse().join('/') + ' – ' + String(f.hasta).split('-').reverse().join('/') + ')' : '';
+  enviarCorreo_(lista.join(','), 'Informe de caja — ' + neg + per, '<div style="font-family:Arial,sans-serif;font-size:15px">' +
     '<p>Hola, te comparto el informe de caja de ' + esc_(neg) + ' (cuenta de la tarjeta, cortes y pagos). Va adjunto en PDF.</p>' +
     (nota ? '<p>' + esc_(nota) + '</p>' : '') + '<p>Saludos.</p></div>', [b]);
   return { ok: true, enviado: lista.join(', ') };

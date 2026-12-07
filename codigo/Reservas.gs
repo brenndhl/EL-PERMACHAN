@@ -71,6 +71,7 @@ function jsonWeb_(o) { return ContentService.createTextOutput(JSON.stringify(o))
 function doPost(e) {
   let d = {};
   try { d = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return jsonWeb_({ ok: false, error: 'Datos no válidos.' }); }
+  if (d.accion === 'visita' || d.accion === 'evento') { try { return jsonWeb_(registrarVisita_(d)); } catch (err) { Logger.log(err); return jsonWeb_({ ok: true }); } }
   return jsonWeb_(reservaPublica_(d));
 }
 

@@ -16,6 +16,7 @@
   .kpi .n { font-size:28px; font-weight:800; }
   .kpi .t { font-size:13px; color:var(--gris); }
   .kpi.alerta .n { color:var(--no); }
+  .kpis-din { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)) !important; } .kpis-din .kpi .n { font-size:19px; white-space:nowrap; }
   .tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:10px; }
   .tab { flex:0 0 auto; border:1px solid #c9d1d4; background:#fff; border-radius:999px; padding:8px 14px; font-size:15px; cursor:pointer; }
   .tab.on { background:var(--c); color:#f3ead6; border-color:var(--c); }
@@ -53,6 +54,7 @@
   .x-pago { background:#b26a00; color:#fff; }
   .secs { display:flex; flex-wrap:wrap; gap:6px; background:#2a2421; padding:8px 10px; position:sticky; top:0; z-index:4; }
   .secs .seg { flex:1 1 auto; text-align:center; }
+  .menu-btn { display:none; border:0; border-radius:9px; background:rgba(255,255,255,.12); color:#f3ead6; font-size:14px; font-weight:700; padding:8px 12px; cursor:pointer; }
   .seg { flex:0 0 auto; border:0; background:none; color:#cbbfa8; font-size:15px; font-weight:700; padding:8px 12px; border-radius:9px; cursor:pointer; }
   .seg.on { background:var(--madera); color:#fff; }
   .seg .nb { background:var(--no); color:#fff; border-radius:999px; font-size:11px; padding:1px 6px; margin-left:4px; }
@@ -72,13 +74,38 @@
     .chips { max-width:100%; justify-content:flex-start; }
     .top { flex-wrap:wrap; }
     .dos { grid-template-columns:1fr; }
-    .filtros { flex-direction:column; align-items:stretch; }
-    .filtros select, .filtros input, .filtros label { width:100%; min-width:0 !important; }
+    .filtros { display:grid; grid-template-columns:1fr 1fr; align-items:center; }
+    .filtros select, .filtros input, .filtros label { width:100%; min-width:0 !important; font-size:14px !important; padding:8px !important; }
+    .filtros #f-cliente { grid-column:1 / -1; }
+    .filtros .limpiar { justify-self:end; min-height:0; }
     .acc button { flex:1 1 100%; }
     .kpis { grid-template-columns:1fr 1fr; }
-    .secs, .tabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
-    .secs .seg { flex:0 0 auto; white-space:nowrap; }
-    table { display:block; overflow-x:auto; }
+    .tabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    /* Menú de secciones: en el móvil se ve solo la sección actual + «☰ Menú»; al tocarlo, todas en cuadrícula */
+    .secs { display:grid; grid-template-columns:1fr auto; gap:6px; padding:6px 8px; }
+    .secs .seg { display:none; font-size:14px; padding:8px 6px; white-space:normal; line-height:1.2; }
+    .secs .seg.on { display:block; text-align:left; }
+    .secs .menu-btn { display:block; grid-column:2; grid-row:1; }
+    .secs.abierto { grid-template-columns:repeat(3,1fr); }
+    .secs.abierto .seg { display:block; text-align:center; background:rgba(255,255,255,.06); font-size:12.5px; }
+    .secs.abierto .seg.on { background:var(--madera); }
+    .secs.abierto .menu-btn { grid-column:1 / -1; grid-row:auto; order:99; }
+    .secs.abierto .seg[style*="display: none"], .secs .seg[style*="display: none"] { display:none !important; }
+    header { padding:10px 12px; font-size:17px; }
+    header img { width:32px !important; height:32px !important; }
+    .kpis { grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; }
+    .kpi { padding:8px 8px; border-radius:10px; }
+    .kpi .n { font-size:20px; } .kpi .n span { font-size:12px !important; }
+    .kpi .t { font-size:11.5px; line-height:1.2; }
+    .filtros { padding:8px; gap:6px; }
+    .filtros label { justify-content:flex-start; }
+    .filtros label input { width:auto !important; }
+    .card { padding:10px 12px; }
+    table { max-width:none; }
+    table.ped { font-size:13px; } table.ped td, table.ped th { padding:6px 3px; }
+    table.ped td[style*="text-align:right"], table.ped th[style*="text-align:right"] { white-space:nowrap; }
+    .card { overflow-x:auto; }
+    .dos.fechas { grid-template-columns:1fr 1fr; }
   }
 </style>
 </head>
@@ -91,13 +118,15 @@
   <button class="seg seg-prov" data-s="prov" data-pp="pagos" style="display:none">💸 Pagos<span class="nb" id="nb-pagos" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="pedidos" style="display:none">📦 Pedidos<span class="nb" id="nb-pedidos" style="display:none"></span></button>
   <button class="seg seg-prov" data-s="prov" data-pp="cortes" style="display:none">🧮 Cortes</button>
-  <button class="seg seg-prov" data-s="prov" data-pp="informe" style="display:none">📊 Informe</button>
+  <button class="seg seg-prov" data-s="prov" data-pp="informe" style="display:none">💳 Informe de tarjeta</button>
+  <button class="seg seg-prov" data-s="inffac" style="display:none">📈 Informe de facturas</button>
   <button class="seg seg-prov" data-s="prov" data-pp="cajeras" style="display:none">👩 Cajeras</button>
   <button class="seg seg-prov" data-s="transf" style="display:none">📲 Transferencias</button>
   <button class="seg seg-prov" data-s="provs" style="display:none">🚚 Proveedores</button>
-  <button class="seg seg-prov" data-s="inffac" style="display:none">📈 Informe de facturas</button>
   <button class="seg" data-s="reserv">📅 Reservas</button>
+  <button class="seg seg-prov" data-s="web" style="display:none">🌐 Web</button>
   <button class="seg" data-s="resp">💬 Respuestas</button>
+  <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false">☰ Menú</button>
 </nav>
 <main>
 <div class="seccion on" id="s-facturas">
@@ -134,12 +163,17 @@
   <div id="com-lista"><div class="card">Cargando…</div></div>
 </div>
 
+<div class="seccion" id="s-web">
+  <div class="tabs" id="web-dias"><button class="tab" data-wd="7">7 días</button><button class="tab on" data-wd="30">30 días</button><button class="tab" data-wd="90">3 meses</button><button class="tab" data-wd="365">1 año</button></div>
+  <div id="web-res"><div class="card">Cargando…</div></div>
+</div>
+
 <div class="seccion" id="s-inffac">
   <div class="filtros">
     <label>Desde <input type="date" id="if-d"></label><label>Hasta <input type="date" id="if-h"></label>
-    <div class="acc" style="margin:0;width:100%">
-      <button class="x-re" data-if="hoy">Hoy</button><button class="x-re" data-if="semana">Esta semana</button><button class="x-re" data-if="mes">Este mes</button>
-      <button class="x-re" data-if="pasado">Mes pasado</button><button class="x-re" data-if="3m">Últimos 3 meses</button>
+    <div class="tabs" style="margin:0;grid-column:1 / -1;width:100%">
+      <button class="tab" data-if="hoy">Hoy</button><button class="tab" data-if="semana">Esta semana</button><button class="tab" data-if="mes">Este mes</button>
+      <button class="tab" data-if="pasado">Mes pasado</button><button class="tab" data-if="3m">Últimos 3 meses</button>
     </div>
   </div>
   <div id="if-res"><div class="card vacio">Elige las fechas o un atajo.</div></div>
@@ -162,7 +196,7 @@
 <script>
   var K = <?= clave ?>, DUENA = <?= esDuena_(clave) ?>;
   var EST = { estado: 'Pendiente', texto: '' }, DATOS = null, timer = null;
-  function mxn(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MXN'; }
+  function mxn(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }   // pesos mexicanos
   function $(id) { return document.getElementById(id); }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
 
@@ -352,7 +386,8 @@
 
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest ? ev.target : null; if (!el) return;
-    var sg = el.closest('.seg[data-s]'); if (sg) { if (sg.dataset.pp) PV = sg.dataset.pp; seccion(sg.dataset.s); return; }
+    if (el.closest('#menu-btn')) { var ab = $('secs').classList.toggle('abierto'); $('menu-btn').textContent = ab ? '✕ Cerrar menú' : '☰ Menú'; $('menu-btn').setAttribute('aria-expanded', ab); return; }
+    var sg = el.closest('.seg[data-s]'); if (sg) { $('secs').classList.remove('abierto'); $('menu-btn').textContent = '☰ Menú'; window.scrollTo(0, 0); if (sg.dataset.pp) PV = sg.dataset.pp; seccion(sg.dataset.s); return; }
         var tab = el.closest('.tab[data-e]'); if (tab) { EST.estado = tab.dataset.e; cargar(); return; }
     if (el.closest('#s-facturas') == null) return;
     var vb = el.closest('button[data-ver]'); if (vb) { ver(Number(vb.dataset.ver), vb.dataset.c, vb); return; }
@@ -399,6 +434,29 @@
   $('if-d').onchange = pintarInfFac; $('if-h').onchange = pintarInfFac;
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-if]'); if (b) atajoInforme(b.dataset.if); });
 
+  /* ===== Visitas de la web ===== */
+  var WEBD = 30;
+  function cargarWeb() {
+    $('web-res').innerHTML = '<div class="card">Cargando visitas…</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-wd]'), function (b) { b.classList.toggle('on', Number(b.dataset.wd) === WEBD); });
+    run('panelVisitasWeb', [K, WEBD], function (r) {
+      var max = Math.max.apply(null, (r.porDia || []).map(function (x) { return x.n; }).concat([1]));
+      var barras = (r.porDia || []).length ? '<div class="card"><div class="nom">Visitas por día</div><div style="display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:8px">' +
+        r.porDia.map(function (x) { var h = Math.round(x.n * 100 / max); var q = x.d.split('-'); return '<div title="' + q[2] + '/' + q[1] + ': ' + x.n + '" style="flex:1;min-width:2px;background:' + (x.n ? 'var(--madera)' : '#e6dfd3') + ';height:' + Math.max(h, 2) + '%;border-radius:3px 3px 0 0"></div>'; }).join('') +
+        '</div><div class="meta" style="display:flex;justify-content:space-between;font-size:12px"><span>' + fbW(r.porDia[0].d) + '</span><span>hoy</span></div></div>' : '';
+      var lista = function (t, l, total) { return '<div class="card"><div class="nom">' + t + '</div>' + (l.length ? '<table class="ped">' + l.map(function (x) {
+        var pc = total ? Math.round(x[1] * 100 / total) : Math.round(x[1] * 100 / (l[0][1] || 1));
+        return '<tr><td>' + esc(x[0]) + '<div style="height:5px;background:#efe6d6;border-radius:3px;margin-top:3px"><div style="width:' + pc + '%;height:100%;background:var(--madera);border-radius:3px"></div></div></td><td style="text-align:right;white-space:nowrap"><b>' + x[1] + '</b>' + (total ? ' <span class="meta">' + pc + '%</span>' : '') + '</td></tr>'; }).join('') + '</table>' : '<div class="meta">Todavía no hay datos.</div>') + '</div>'; };
+      $('web-res').innerHTML = '<div class="kpis">' + kpi(r.hoy, 'Visitas hoy', false) + kpi(r.ayer, 'Ayer', false) + kpi(r.dias7, 'Últimos 7 días', false) +
+        kpi(r.periodo, 'Visitas en ' + (WEBD === 365 ? '1 año' : WEBD + ' días'), false) + kpi(r.unicos, 'Personas distintas', false) + kpi(r.reservas, 'Reservas desde la web', false) + '</div>' +
+        barras + lista('📍 De dónde llegan', r.origenes, r.periodo) + lista('👆 Qué hicieron', r.eventos, 0) + lista('📱 Dispositivo', r.dispositivos, r.periodo) +
+        '<div class="card meta">En total: <b>' + r.total + '</b> visitas de <b>' + r.totalUnicos + '</b> personas' + (r.desdeTotal ? ' desde el ' + fbW(r.desdeTotal) : '') +
+        '. Una visita es una persona que abre la web (si recarga en menos de 30 min no cuenta otra vez). No se guarda ningún dato personal.<br>Página: <a href="https://brenndhl.github.io/EL-PERMACHAN/web/" target="_blank" rel="noopener">brenndhl.github.io/EL-PERMACHAN/web</a></div>';
+    }, $('web-res'));
+  }
+  function fbW(d) { var q = String(d).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : d; }
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-wd]'); if (b) { WEBD = Number(b.dataset.wd); cargarWeb(); } });
+
   /* ===== Secciones ===== */
   function seccion(s) {
     Array.prototype.forEach.call(document.querySelectorAll('.seg[data-s]'), function (b) { b.classList.toggle('on', b.dataset.s === s && (!b.dataset.pp || b.dataset.pp === PV)); });
@@ -406,6 +464,7 @@
     if (s === 'clientes') abrirClientes(); else if (s === 'coment') cargarComent(); else if (s === 'prov') cargarProv();
     else if (s === 'transf' || s === 'provs' || s === 'resp' || s === 'reserv') montarModulo(s);
     else if (s === 'inffac' && !$('if-d').value) atajoInforme('mes');
+    else if (s === 'web') cargarWeb();
   }
   // Pantallas compartidas con la app de Caja (TransferenciasUI, ProveedoresUI, RespuestasUI)
   var MONTADOS = {};
@@ -796,39 +855,62 @@
     q('.vc-quitar').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault();
       run('panelQuitarValidacion', [K, a.dataset.f], function () { recargar(); }, cont); }; });
   }
+  var INF = null;   // periodo del informe de tarjeta {desde, hasta, a}
+  function rangoInf(a) {
+    var h = new Date(), d = new Date();
+    if (a === 'mes') d = new Date(h.getFullYear(), h.getMonth(), 1);
+    else if (a === 'pasado') { d = new Date(h.getFullYear(), h.getMonth() - 1, 1); h = new Date(h.getFullYear(), h.getMonth(), 0); }
+    else if (a === '7') d.setDate(h.getDate() - 6);
+    else if (a === '30') d.setDate(h.getDate() - 29);
+    else if (a === 'hoy') d = new Date(h);
+    else if (a === 'todo') return { desde: '', hasta: '', a: a };
+    return { desde: isoF(d), hasta: isoF(h), a: a };
+  }
   function pintarInforme() {
+    if (!INF) INF = rangoInf('mes');
     $('prov-lista').innerHTML = '<div class="card">Cargando informe…</div>';
-    run('informeCaja', [K], function (r) {
-      var s = r.saldo, fb = function (f) { var q = String(f).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : f; };
+    run('informeCaja', [K, { desde: INF.desde, hasta: INF.hasta }], function (r) {
+      var s = r.saldo, P = r.periodo, fb = function (f) { var q = String(f).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : f; };
       var ultimo = (r.arqueos || []).filter(function (a) { return a.calculado !== null; })[0];
       var fila = function (t, v, b) { return '<tr><td>' + t + '</td><td style="text-align:right;white-space:nowrap">' + (b ? '<b>' + v + '</b>' : v) + '</td></tr>'; };
+      var atajos = [['hoy', 'Hoy'], ['7', '7 días'], ['mes', 'Este mes'], ['pasado', 'Mes pasado'], ['30', '30 días'], ['todo', 'Todo']];
       $('prov-lista').innerHTML =
+        '<div class="card form"><b>📅 Periodo del informe</b><div class="tabs" style="margin:6px 0">' + atajos.map(function (x) { return '<button class="tab' + (INF.a === x[0] ? ' on' : '') + '" data-inf="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="dos fechas"><div><label>Desde</label><input type="date" id="inf-d" value="' + esc(P.desde) + '"></div><div><label>Hasta</label><input type="date" id="inf-h" value="' + esc(P.hasta) + '"></div></div></div>' +
+        '<div class="kpis kpis-din">' + kpi(mxn(P.entro), 'Entró a la cuenta · ' + P.cortes + ' cortes', false) + kpi(mxn(P.pagos), 'Pagado (proveedores y pedidos)', false) +
+          kpi(mxn(P.resultado), 'Resultado del periodo', P.resultado < 0) + kpi(mxn(s.total), 'Dinero en la tarjeta hoy', false) + '</div>' +
         '<div class="card form"><b>📄 Compartir este informe en PDF</b><div class="acc" style="margin-top:6px"><button class="x-em" id="ipdf-d">⬇️ Descargar PDF</button></div>' +
         '<label>O mándalo por correo (por ejemplo a tu jefe)</label><div class="dos" style="grid-template-columns:2fr 1fr"><input id="ipdf-c" type="email" placeholder="correo@ejemplo.com"><button class="x-ok" id="ipdf-e" style="border:0;border-radius:9px;font-weight:700">✉️ Enviar</button></div>' +
         '<input id="ipdf-n" placeholder="Mensaje (opcional)" style="margin-top:6px"><div id="ipdf-r"></div></div>' +
-        '<div class="card" style="border:2px solid var(--c)"><div class="nom">📊 Cuenta de la tarjeta · desde el ' + fb(s.desde) + ' hasta hoy</div><table class="ped">' +
-        fila('Saldo inicial (' + fb(s.desde) + ')', mxn(s.inicial)) +
-        fila('+ Entró por tarjeta · ' + s.cortes + ' cortes (' + s.validados + ' validados en Santander)', mxn(s.netos)) +
-        fila('− Pagos a proveedores', mxn(s.pagosProveedor)) +
-        fila('− Compras de pedidos (tickets)', mxn(s.pagosPedido)) +
-        fila('= Dinero en la tarjeta (sistema)', mxn(s.total), true) +
+        '<div class="card" style="border:2px solid var(--c)"><div class="nom">📊 Del ' + fb(P.desde) + ' al ' + fb(P.hasta) + '</div><table class="ped">' +
+        fila('Ventas con tarjeta · ' + P.cortes + ' cortes (' + P.validados + ' validados)', mxn(P.tarjeta)) +
+        fila('− Comisión Getnet', mxn(P.comision)) +
+        fila('+ Entró a la cuenta', mxn(P.entro)) +
+        fila('− Pagos a proveedores', mxn(P.pagosProveedor)) +
+        fila('− Compras de pedidos (tickets)', mxn(P.pagosPedido)) +
+        fila('= Resultado del periodo', mxn(P.resultado), true) +
+        fila('💳 Dinero en la tarjeta hoy (desde el ' + fb(s.desde) + ')', mxn(s.total), true) +
         fila('Última comprobación con Santander', ultimo ? esc(ultimo.fecha) + ' · ' + mxn(ultimo.real) + ' · ' + (Math.abs(ultimo.diferencia) < 1 ? '✔ cuadró' : (ultimo.diferencia > 0 ? 'sobraban ' : 'faltaban ') + mxn(Math.abs(ultimo.diferencia))) : 'todavía no') +
         fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + mxn(r.pendientes.total)) +
         fila('Pedidos', r.pedidos.porPedir + ' por pedir · ' + r.pedidos.enCamino + ' en camino · ' + r.pedidos.recibidos + ' recibidos') + '</table>' +
-        (s.cortes > s.validados ? '<div class="aviso no" style="margin-top:8px">Hay ' + (s.cortes - s.validados) + ' cortes sin validar: confírmalos con lo que llegó a Santander en «🧮 Cortes».</div>' : '') + '</div>' +
-        '<div class="card" style="overflow-x:auto"><div class="nom">🧮 Cortes registrados</div>' + (r.cortes.length ? '<table class="ped"><tr><th>Día</th><th>Registró</th><th style="text-align:right">Debe llegar</th><th style="text-align:right">Llegó (Santander)</th></tr>' +
-          r.cortes.map(function (c) { return '<tr><td><b>' + fb(c.fecha) + '</b></td><td class="meta">' + esc(c.por) + '<br>' + esc(c.registrado) + '</td><td style="text-align:right">' + mxn(c.neto) + '</td><td style="text-align:right">' +
+        (P.cortes > P.validados ? '<div class="aviso no" style="margin-top:8px">Hay ' + (P.cortes - P.validados) + ' cortes sin validar: confírmalos con lo que llegó a Santander en «🧮 Cortes».</div>' : '') + '</div>' +
+        '<div class="card" style="overflow-x:auto"><div class="nom">🧮 Cortes registrados</div>' + (r.cortes.length ? '<table class="ped"><tr><th>Día</th><th style="text-align:right">Debe llegar</th><th style="text-align:right">Llegó (Santander)</th></tr>' +
+          r.cortes.map(function (c) { return '<tr><td><b>' + fb(c.fecha) + '</b><div class="meta" style="font-size:12px">' + esc(c.por) + '</div></td><td style="text-align:right">' + mxn(c.neto) + '</td><td style="text-align:right">' +
             celdaValidar(c, mxn) + '</td></tr>'; }).join('') +
-          '<tr><td colspan="2"><b>Total que cuenta</b></td><td></td><td style="text-align:right"><b>' + mxn(s.netos) + '</b></td></tr></table><div id="inf-vc"></div>' : '<div class="meta">Sin cortes.</div>') + '</div>' +
-        '<div class="card" style="overflow-x:auto"><div class="nom">💸 Pagos hechos</div>' + (r.pagos.length ? '<table class="ped"><tr><th>Pagado</th><th>Tipo</th><th>Proveedor</th><th style="text-align:right">Importe</th></tr>' +
-          r.pagos.map(function (q) { return '<tr><td class="meta">' + esc(String(q.pagado).slice(0, 10)) + '</td><td><select class="pt-sel" data-id="' + esc(q.id) + '" style="padding:4px;font-size:13px"><option' + (q.tipo !== 'Compra de pedido' ? ' selected' : '') + '>Proveedor</option><option' + (q.tipo === 'Compra de pedido' ? ' selected' : '') + '>Compra de pedido</option></select></td><td><b>' + esc(q.proveedor) + '</b><div class="meta">' + esc(q.concepto || '') + (q.por ? ' · ' + esc(q.por) : '') + '</div></td><td style="text-align:right;white-space:nowrap">' + mxn(q.importe) + '</td></tr>'; }).join('') +
-          '<tr><td colspan="3"><b>Proveedores</b></td><td style="text-align:right"><b>' + mxn(s.pagosProveedor) + '</b></td></tr><tr><td colspan="3"><b>Compras de pedidos</b></td><td style="text-align:right"><b>' + mxn(s.pagosPedido) + '</b></td></tr>' +
-          '<tr><td colspan="3"><b>Total pagado</b></td><td style="text-align:right"><b>' + mxn(s.pagos) + '</b></td></tr></table>' : '<div class="meta">Sin pagos desde esa fecha.</div>') + '</div>';
+          '<tr><td colspan="2"><b>Total que cuenta</b></td><td style="text-align:right"><b>' + mxn(P.entro) + '</b></td></tr></table><div id="inf-vc"></div>' : '<div class="meta">Sin cortes en este periodo.</div>') + '</div>' +
+        '<div class="card" style="overflow-x:auto"><div class="nom">💸 Pagos hechos</div>' + (r.pagos.length ? '<table class="ped"><tr><th>Proveedor</th><th style="text-align:right">Importe</th></tr>' +
+          r.pagos.map(function (q) { return '<tr><td><b>' + esc(q.proveedor) + '</b><div class="meta" style="font-size:12px">' + esc(String(q.pagado).slice(0, 10)) + (q.concepto ? ' · ' + esc(q.concepto) : '') + (q.por ? ' · ' + esc(q.por) : '') + '</div>' +
+            '<select class="pt-sel" data-id="' + esc(q.id) + '" style="padding:3px 4px;font-size:12px;margin-top:3px;min-height:0"><option' + (q.tipo !== 'Compra de pedido' ? ' selected' : '') + '>Proveedor</option><option' + (q.tipo === 'Compra de pedido' ? ' selected' : '') + '>Compra de pedido</option></select></td><td style="text-align:right;white-space:nowrap">' + mxn(q.importe) + '</td></tr>'; }).join('') +
+          '<tr><td><b>Proveedores</b></td><td style="text-align:right"><b>' + mxn(P.pagosProveedor) + '</b></td></tr><tr><td><b>Compras de pedidos</b></td><td style="text-align:right"><b>' + mxn(P.pagosPedido) + '</b></td></tr>' +
+          '<tr><td><b>Total pagado</b></td><td style="text-align:right"><b>' + mxn(P.pagos) + '</b></td></tr></table>' : '<div class="meta">Sin pagos en este periodo.</div>') + '</div>';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-inf]'), function (b) { b.onclick = function () { INF = rangoInf(b.dataset.inf); pintarInforme(); }; });
+      var cambiaF = function () { var d = $('inf-d').value, h = $('inf-h').value; if (d && h) { INF = { desde: d, hasta: h, a: '' }; pintarInforme(); } };
+      $('inf-d').onchange = cambiaF; $('inf-h').onchange = cambiaF;
       engancharValidar(pintarInforme, $('inf-vc'));
       try { var gc = localStorage.getItem('ep_jefe'); if (gc) $('ipdf-c').value = gc; } catch (e) {}
       $('ipdf-d').onclick = function () {
         var b = this; b.disabled = true; b.textContent = 'Preparando PDF…';
-        run('informeCajaPdf', [K], function (x) {
+        run('informeCajaPdf', [K, { desde: P.desde, hasta: P.hasta }], function (x) {
           b.disabled = false; b.textContent = '⬇️ Descargar PDF';
           var bin = atob(x.b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
           var blob = new Blob([u8], { type: 'application/pdf' }), url = URL.createObjectURL(blob);
@@ -842,7 +924,7 @@
       $('ipdf-e').onclick = function () {
         var b = this, c = $('ipdf-c').value.trim(); b.disabled = true;
         try { localStorage.setItem('ep_jefe', c); } catch (e) {}
-        run('informeCajaEnviar', [K, c, $('ipdf-n').value], function (x) { b.disabled = false; $('ipdf-r').innerHTML = '<div class="aviso ok">✅ Enviado a ' + esc(x.enviado) + ' con el PDF adjunto.</div>'; }, $('ipdf-r'));
+        run('informeCajaEnviar', [K, c, $('ipdf-n').value, { desde: P.desde, hasta: P.hasta }], function (x) { b.disabled = false; $('ipdf-r').innerHTML = '<div class="aviso ok">✅ Enviado a ' + esc(x.enviado) + ' con el PDF adjunto.</div>'; }, $('ipdf-r'));
         setTimeout(function () { b.disabled = false; }, 8000);
       };
       Array.prototype.forEach.call(document.querySelectorAll('.pt-sel'), function (sel) { sel.onchange = function () { run('panelPagoTipo', [K, sel.dataset.id, sel.value], function () { pintarInforme(); }, null); }; });
