@@ -42,13 +42,13 @@
   .nota { font-size:14px; color:#6b625a; }
   .hero { width:100%; border-radius:12px; display:block; margin:4px 0 12px; }
   .estrella { display:flex; gap:16px; align-items:center; background:#fbf4e8; border-radius:12px; padding:12px; margin-top:14px; }
-  .estrella img { width:260px; height:300px; object-fit:cover; border-radius:10px; flex:0 0 auto; }
+  .estrella img { width:260px; height:260px; object-fit:cover; border-radius:10px; flex:0 0 auto; }
   .estrella h3 { margin:0 0 4px; font-size:18px; color:#7a5232; } .estrella p { margin:0; font-size:15px; }
   .resenas { display:grid; gap:10px; }
   .resena { background:#fbf4e8; border-left:4px solid var(--madera); border-radius:10px; padding:10px 12px; margin:0; }
   .resena p { margin:0 0 4px; font-style:italic; } .resena footer { padding:0; text-align:left; font-size:13px; }
   .nota-google { font-size:18px; font-weight:800; color:#7a5232; margin:0 0 10px; }
-  @media (max-width:560px) { .estrella { flex-direction:column; align-items:stretch; } .estrella img { width:100%; height:auto; max-height:420px; } }
+  @media (max-width:560px) { .estrella { flex-direction:column; align-items:stretch; } .estrella img { width:100%; height:auto; aspect-ratio:1/1; } }
   @media (min-width:640px) { .fotos { grid-template-columns:repeat(4,1fr); } }
   @media (max-width:480px) { .dos { grid-template-columns:1fr; } }
 </style>
@@ -61,7 +61,7 @@
   <section id="acerca"><h2>Nuestra historia</h2>
     <img class="hero" src="fotos/portada.jpg" alt="Platillos de El Permachan: cóctel, caldo de camarón, camarones a la diabla y más">
     <p id="acerca-txt">El Permachan es una empresa familiar fundada en 1992 por Gabino Calzada y Susana Cabrera en el rancho San José de Lagunillas, en Dolores Hidalgo, Guanajuato. Más de 30 años después seguimos cocinando con el mismo cariño: mariscos, cócteles, caldos, pollo, cortes, pastas y hamburguesas para disfrutar en familia.</p>
-    <div class="estrella"><img src="fotos/permachan-2.jpg" alt="El Permachan servido en nuestro restaurante: milanesa con salsa de tomate y queso gratinado, con ensalada y espagueti" loading="lazy">
+    <div class="estrella"><img src="fotos/permachan-3.jpg" alt="El Permachan servido en nuestro restaurante: milanesa con salsa de tomate y queso gratinado, con ensalada y espagueti" loading="lazy">
       <div><h3>⭐ Nuestro platillo estrella: el Permachan</h3><p>Milanesa bañada en salsa de tomate y gratinada de queso, acompañada de ensalada y espagueti. Incluye pan natural o de ajo. Pídelo de pollo o de res, y pruébalo también en filete, camarones, hamburguesa o torta. Para los peques, el Permachansito.</p></div></div>
     <div class="chips"><span>🍤 Mariscos y cócteles</span><span>🍲 Caldos</span><span>🍗 Pollo y res</span><span>🥩 Cortes</span><span>🍝 Pastas</span><span>🍔 Hamburguesas y tortas</span><span>🧒 Menú infantil</span><span>👨‍👩‍👧 Ambiente familiar</span><span>🥡 Para llevar</span></div>
     <div id="extra"></div></section>
