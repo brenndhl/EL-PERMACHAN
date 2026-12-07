@@ -42,6 +42,8 @@
   .nocarga.on { display:flex; }
   .nocarga a { color:var(--crema); font-size:13px; font-weight:600; text-decoration:none; padding:7px 0; }
   .nocarga button { background:none; border:0; color:#b9ad97; font-size:18px; line-height:1; padding:6px 8px; cursor:pointer; }
+  @supports (height:100dvh) { html, body { height:100dvh; } }
+  button { min-height:44px; }
 </style>
 </head>
 <body>

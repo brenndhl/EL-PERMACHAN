@@ -3,7 +3,7 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
   :root { --c:#141110; --ok:#1e6b3a; --no:#b3261e; --gris:#667; --madera:#a8774a; }
   * { box-sizing:border-box; }
@@ -62,6 +62,24 @@
   .dos { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .estrellas { color:#e0a800; letter-spacing:1px; }
   table.ped { width:100%; border-collapse:collapse; font-size:14px; } table.ped td, table.ped th { border-bottom:1px solid #eee; padding:7px 4px; text-align:left; vertical-align:top; }
+  /* Móvil: sin desplazamiento lateral, botones cómodos */
+  html, body { overflow-x:hidden; max-width:100%; }
+  img, table, select, input, textarea { max-width:100%; }
+  button { min-height:44px; }
+  @media (max-width:480px) {
+    main { padding:10px; }
+    .fila b { display:block; min-width:0; }
+    .chips { max-width:100%; justify-content:flex-start; }
+    .top { flex-wrap:wrap; }
+    .dos { grid-template-columns:1fr; }
+    .filtros { flex-direction:column; align-items:stretch; }
+    .filtros select, .filtros input, .filtros label { width:100%; min-width:0 !important; }
+    .acc button { flex:1 1 100%; }
+    .kpis { grid-template-columns:1fr 1fr; }
+    .secs, .tabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .secs .seg { flex:0 0 auto; white-space:nowrap; }
+    table { display:block; overflow-x:auto; }
+  }
 </style>
 </head>
 <body>
@@ -77,6 +95,7 @@
   <button class="seg seg-prov" data-s="prov" data-pp="cajeras" style="display:none">👩 Cajeras</button>
   <button class="seg seg-prov" data-s="transf" style="display:none">📲 Transferencias</button>
   <button class="seg seg-prov" data-s="provs" style="display:none">🚚 Proveedores</button>
+  <button class="seg seg-prov" data-s="inffac" style="display:none">📈 Informe de facturas</button>
   <button class="seg" data-s="resp">💬 Respuestas</button>
 </nav>
 <main>
@@ -114,6 +133,16 @@
   <div id="com-lista"><div class="card">Cargando…</div></div>
 </div>
 
+<div class="seccion" id="s-inffac">
+  <div class="filtros">
+    <label>Desde <input type="date" id="if-d"></label><label>Hasta <input type="date" id="if-h"></label>
+    <div class="acc" style="margin:0;width:100%">
+      <button class="x-re" data-if="hoy">Hoy</button><button class="x-re" data-if="semana">Esta semana</button><button class="x-re" data-if="mes">Este mes</button>
+      <button class="x-re" data-if="pasado">Mes pasado</button><button class="x-re" data-if="3m">Últimos 3 meses</button>
+    </div>
+  </div>
+  <div id="if-res"><div class="card vacio">Elige las fechas o un atajo.</div></div>
+</div>
 <div class="seccion" id="s-resp"><div id="resp-cont"></div></div>
 <div class="seccion" id="s-transf"><div id="transf-cont"></div></div>
 <div class="seccion" id="s-provs"><div id="provs-cont"></div></div>
@@ -334,12 +363,46 @@
   $('recargar').onclick = function () { var s = document.querySelector('.seg.on').dataset.s; if (s === 'facturas') cargar(); else seccion(s); };
   $('f-cliente').addEventListener('input', function () { if (!this.value || rfcDeFiltro(this.value)) { leerFiltros(); cargar(); } });
 
+
+  /* ===== Informe de facturas por fechas ===== */
+  function isoF(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function atajoInforme(a) {
+    var h = new Date(), d = new Date();
+    if (a === 'semana') d.setDate(h.getDate() - ((h.getDay() + 6) % 7));
+    else if (a === 'mes') d = new Date(h.getFullYear(), h.getMonth(), 1);
+    else if (a === 'pasado') { d = new Date(h.getFullYear(), h.getMonth() - 1, 1); h = new Date(h.getFullYear(), h.getMonth(), 0); }
+    else if (a === '3m') d = new Date(h.getFullYear(), h.getMonth() - 3, h.getDate());
+    $('if-d').value = isoF(d); $('if-h').value = isoF(h); pintarInfFac();
+  }
+  function pintarInfFac() {
+    var d = $('if-d').value, h = $('if-h').value; if (!d || !h) return;
+    $('if-res').innerHTML = '<div class="card">Calculando…</div>';
+    run('panelInformeRango', [K, d, h], function (r) {
+      var a = r.actual, p = r.anterior;
+      function cmp(x, y) { var df = x - y; return df > 0 ? ' <span class="meta">▲ ' + df + ' más</span>' : df < 0 ? ' <span class="meta">▼ ' + (-df) + ' menos</span>' : ' <span class="meta">igual</span>'; }
+      function tabla(f) { return '<table class="ped">' + f.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td style="text-align:right"><b>' + esc(x[1]) + '</b></td></tr>'; }).join('') + '</table>'; }
+      $('if-res').innerHTML = '<div class="kpis">' + kpi(a.recibidas, 'Solicitudes' + cmp(a.recibidas, p.recibidas), false) + kpi(a.enviadas, 'Enviadas', false) +
+        kpi(a.rechazadas, 'Rechazadas', false) + kpi(a.pendientes, 'Siguen pendientes', false) + '</div>' +
+        '<div class="card"><div class="fila"><b>Tiempo medio:</b> ' + esc(a.diasTxt) + '</div><div class="fila"><b>Por la web:</b> ' + a.web + ' de ' + a.recibidas + '</div>' +
+        '<div class="fila"><b>Clientes nuevos:</b> ' + a.nuevos + '</div><div class="meta">Comparado con ' + esc(r.anteriorRango) + ' (' + p.recibidas + ' solicitudes).</div></div>' +
+        (a.clientes.length ? '<div class="card"><div class="nom">Clientes que más pidieron</div>' + tabla(a.clientes) + '</div>' : '') +
+        (a.pagos.length ? '<div class="card"><div class="nom">Forma de pago</div>' + tabla(a.pagos) + '</div>' : '') +
+        '<div class="card"><div class="nom">Pendientes con retraso (hoy): ' + r.totalAtrasadas + '</div>' + (r.atrasadas.length ? tabla(r.atrasadas.map(function (x) { return [x.id + ' · ' + x.cliente + ' · ticket ' + x.ticket, x.fecha]; })) : '<div class="meta">Ninguna 🎉</div>') + '</div>' +
+        '<div class="acc"><button class="x-em" id="if-mail">✉️ Enviarme este informe por correo</button></div><div id="if-m"></div>';
+      $('if-mail').onclick = function () { var b = this; b.disabled = true;
+        run('panelInformeRangoCorreo', [K, d, h], function (x) { b.disabled = false; $('if-m').innerHTML = '<div class="aviso ok">Enviado a ' + esc(x.para) + '.</div>'; }, $('if-m')); };
+    }, $('if-res'));
+  }
+  $('if-d').onchange = pintarInfFac; $('if-h').onchange = pintarInfFac;
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-if]'); if (b) atajoInforme(b.dataset.if); });
+
   /* ===== Secciones ===== */
   function seccion(s) {
     Array.prototype.forEach.call(document.querySelectorAll('.seg[data-s]'), function (b) { b.classList.toggle('on', b.dataset.s === s && (!b.dataset.pp || b.dataset.pp === PV)); });
     Array.prototype.forEach.call(document.querySelectorAll('.seccion'), function (d) { d.classList.toggle('on', d.id === 's-' + s); });
     if (s === 'clientes') abrirClientes(); else if (s === 'coment') cargarComent(); else if (s === 'prov') cargarProv();
     else if (s === 'transf' || s === 'provs' || s === 'resp') montarModulo(s);
+    else if (s === 'inffac' && !$('if-d').value) atajoInforme('mes');
   }
   // Pantallas compartidas con la app de Caja (TransferenciasUI, ProveedoresUI, RespuestasUI)
   var MONTADOS = {};

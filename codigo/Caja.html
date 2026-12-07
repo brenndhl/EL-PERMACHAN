@@ -3,7 +3,7 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
   :root { --negro:#141110; --crema:#f3ead6; --madera:#a8774a; --ok:#1e6b3a; --err:#b3261e; --gris:#6b625a; }
   * { box-sizing:border-box; }
@@ -39,6 +39,24 @@
   .calc { background:#faf3e6; border-radius:12px; padding:12px; margin-top:14px; font-size:16px; }
   .calc div { display:flex; justify-content:space-between; padding:3px 0; } .calc .tot { border-top:1px solid #d8cfc0; margin-top:4px; padding-top:7px; font-weight:800; }
   .dif-ok { color:var(--ok); } .dif-mal { color:var(--err); }
+  /* Móvil: sin desplazamiento lateral, botones cómodos */
+  html, body { overflow-x:hidden; max-width:100%; }
+  img, table, select, input, textarea { max-width:100%; }
+  button { min-height:44px; }
+  @media (max-width:480px) {
+    main { padding:10px; }
+    .fila b { display:block; min-width:0; }
+    .chips { max-width:100%; justify-content:flex-start; }
+    .top { flex-wrap:wrap; }
+    .dos { grid-template-columns:1fr; }
+    .filtros { flex-direction:column; align-items:stretch; }
+    .filtros select, .filtros input, .filtros label { width:100%; min-width:0 !important; }
+    .acc button { flex:1 1 100%; }
+    .kpis { grid-template-columns:1fr 1fr; }
+    .secs, .tabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .secs .seg { flex:0 0 auto; white-space:nowrap; }
+    table { display:block; overflow-x:auto; }
+  }
 </style>
 </head>
 <body>

@@ -312,3 +312,46 @@ function configurarCorreoContadora() {
   Logger.log(txt);
   return txt;
 }
+
+/* ===================== Informe de facturas por rango de fechas ===================== */
+
+/** Convierte 'aaaa-mm-dd' en Date local. */
+function fechaIso_(t) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(t || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+
+/** Estadísticas de solicitudes entre desde y hasta (ambos incluidos, 'aaaa-mm-dd') y del periodo anterior de igual duración. */
+function panelInformeRango(k, desdeTxt, hastaTxt) {
+  if (!esDuena_(k)) return { ok: false, error: 'Solo la dueña puede ver el informe.' };
+  const d = fechaIso_(desdeTxt), h0 = fechaIso_(hastaTxt);
+  if (!d || !h0) return { ok: false, error: 'Elige las dos fechas.' };
+  if (h0 < d) return { ok: false, error: 'La fecha «Hasta» es anterior a «Desde».' };
+  const h = new Date(h0.getFullYear(), h0.getMonth(), h0.getDate() + 1);   // hasta excluido
+  const dias = Math.round((h - d) / 86400000);
+  const ant0 = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dias);
+  const todas = solicitudesInforme_();
+  const st = statsRango_(todas, d, h), ant = statsRango_(todas, ant0, d);
+  const atr = atrasadas_(todas);
+  const fin = x => ({ recibidas: x.recibidas, enviadas: x.enviadas, rechazadas: x.rechazadas, pendientes: x.pendientes,
+    diasMedios: x.diasMedios == null ? null : Math.round(x.diasMedios * 10) / 10, diasTxt: fmtDias_(x.diasMedios), web: x.web, nuevos: x.nuevos,
+    clientes: x.clientes.slice(0, 5), pagos: x.pagos });
+  return { ok: true, desde: desdeTxt, hasta: hastaTxt, dias: dias, actual: fin(st), anterior: fin(ant),
+    anteriorRango: fechaCorta_(ant0) + ' – ' + fechaCorta_(new Date(d.getTime() - 86400000)),
+    atrasadas: atr.slice(0, 20).map(s => ({ id: s['ID'], cliente: s['Nombre o razón social'] || s['RFC'], ticket: s['Folio ticket'], fecha: fechaCorta_(s['Fecha solicitud']) })), totalAtrasadas: atr.length };
+}
+
+/** Manda este informe por correo a la dueña (no a la contadora). */
+function panelInformeRangoCorreo(k, desdeTxt, hastaTxt) {
+  if (!esDuena_(k)) return { ok: false, error: 'Solo la dueña puede enviarlo.' };
+  const r = panelInformeRango(k, desdeTxt, hastaTxt); if (!r.ok) return r;
+  const a = r.actual, p = r.anterior, c = cfg_();
+  const fila = (t, v) => '<tr><td style="padding:5px 10px;border-bottom:1px solid #eee">' + esc_(t) + '</td><td align="right" style="padding:5px 10px;border-bottom:1px solid #eee"><b>' + esc_(v) + '</b></td></tr>';
+  const html = '<div style="font-family:Arial,sans-serif;max-width:560px"><h2 style="color:#1f4e5f">Informe de facturas del ' + esc_(r.desde) + ' al ' + esc_(r.hasta) + '</h2>' +
+    '<table style="border-collapse:collapse;font-size:15px">' + fila('Solicitudes recibidas', a.recibidas + ' (antes: ' + p.recibidas + ')') + fila('Enviadas', a.enviadas) +
+    fila('Rechazadas', a.rechazadas) + fila('Siguen pendientes', a.pendientes) + fila('Tiempo medio hasta enviar', a.diasTxt) + fila('Pedidas por la web', a.web) +
+    fila('Clientes nuevos', a.nuevos) + '</table><p style="color:#666;font-size:13px">Comparado con ' + esc_(r.anteriorRango) + '. Pendientes con retraso hoy: ' + r.totalAtrasadas + '.</p></div>';
+  const para = String(c.CORREO_DUENA || c.CORREOS_AVISO);
+  enviarCorreo_(para, 'Informe de facturas ' + r.desde + ' a ' + r.hasta, html);
+  return { ok: true, para: para };
+}

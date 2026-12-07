@@ -43,6 +43,24 @@
   .vacio { text-align:center; padding:26px 10px; color:#6b625a; }
   input.codigo { font-size:26px; letter-spacing:8px; text-align:center; }
   .subir { border:2px dashed #cfc6b8; border-radius:12px; padding:14px; text-align:center; margin-top:8px; }
+  /* Móvil: sin desplazamiento lateral, botones cómodos */
+  html, body { overflow-x:hidden; max-width:100%; }
+  img, table, select, input, textarea { max-width:100%; }
+  button { min-height:44px; }
+  @media (max-width:480px) {
+    main { padding:10px; }
+    .fila b { display:block; min-width:0; }
+    .chips { max-width:100%; justify-content:flex-start; }
+    .top { flex-wrap:wrap; }
+    .dos { grid-template-columns:1fr; }
+    .filtros { flex-direction:column; align-items:stretch; }
+    .filtros select, .filtros input, .filtros label { width:100%; min-width:0 !important; }
+    .acc button { flex:1 1 100%; }
+    .kpis { grid-template-columns:1fr 1fr; }
+    .secs, .tabs { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .secs .seg { flex:0 0 auto; white-space:nowrap; }
+    table { display:block; overflow-x:auto; }
+  }
 </style>
 </head>
 <body>
