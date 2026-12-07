@@ -91,9 +91,28 @@ function proveedorDeFactura_(rfcEmisor, remitente, nombreEmisor) {
 
 /* ---------------------------- Revisión (cada hora) ---------------------------- */
 
+/** RFC del restaurante (Config > RFC_NEGOCIO). */
+function rfcNegocio_() { return String(cfg_().RFC_NEGOCIO || 'CACL910204AJ0').trim().toUpperCase(); }
+
+/** ¿La factura la emitimos nosotros? (facturas a clientes que manda la contadora, complementos de pago…) */
+function esFacturaNuestra_(d) { return String((d.emisor || {}).Rfc || '').trim().toUpperCase() === rfcNegocio_(); }
+
+/** Quita de la lista de proveedores las facturas que son nuestras (emitidas a clientes) y no se han mandado a la contadora. */
+function limpiarFacturasNuestras_(sh) {
+  const v = leerTabla_(sh), rfc = rfcNegocio_();
+  const cE = COL_FACT_PROV.indexOf('Estado') + 1, cErr = COL_FACT_PROV.indexOf('Errores') + 1;
+  v.forEach((r, i) => {
+    if (String(r['RFC emisor'] || '').trim().toUpperCase() !== rfc) return;
+    if (['Con errores', 'Correcta'].indexOf(String(r['Estado'])) < 0 || r['Enviada a contadora']) return;
+    sh.getRange(i + 2, cE).setValue('No es de proveedor');
+    sh.getRange(i + 2, cErr).setValue('Factura emitida por nosotros a un cliente: no es de proveedor.');
+  });
+}
+
 function revisarFacturasProveedores() {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
+    limpiarFacturasNuestras_(hojaFactProv_());
     const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
     const hilos = GmailApp.search('has:attachment filename:xml -label:"' + ETQ_FACT_REV_ + '" newer_than:30d', 0, 30);
     const sh = hojaFactProv_();
@@ -106,6 +125,7 @@ function revisarFacturasProveedores() {
         xmls.forEach(a => {
           const d = leerCfdi_(a.getDataAsString('UTF-8'));
           if (d.error) return;                                   // XML que no es factura: se ignora
+          if (esFacturaNuestra_(d)) return;                      // la emitimos NOSOTROS (a un cliente o complemento): no es de proveedor
           if (d.uuid && uuids[d.uuid]) return;                   // ya registrada
           const err = erroresFactura_(d, pdfs.length > 0);
           const remit = m.getFrom();
