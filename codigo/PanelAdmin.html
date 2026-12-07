@@ -125,6 +125,7 @@
   <button class="seg seg-prov" data-s="provs" style="display:none">🚚 Proveedores</button>
   <button class="seg" data-s="reserv">📅 Reservas</button>
   <button class="seg seg-prov" data-s="web" style="display:none">🌐 Web</button>
+  <button class="seg seg-prov" data-s="papelera" style="display:none">🗑 Papelera</button>
   <button class="seg" data-s="resp">💬 Respuestas</button>
   <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false">☰ Menú</button>
 </nav>
@@ -163,6 +164,11 @@
   <div id="com-lista"><div class="card">Cargando…</div></div>
 </div>
 
+<div class="seccion" id="s-papelera">
+  <div class="card meta">Aquí está todo lo que se ha borrado (pagos, pedidos, transferencias, proveedores, cortes, reservas, solicitudes). Si fue un error, pulsa «↩️ Restaurar» y vuelve a su sitio.</div>
+  <div id="pap-lista"><div class="card">Cargando…</div></div>
+</div>
+
 <div class="seccion" id="s-web">
   <div class="tabs" id="web-dias"><button class="tab" data-wd="7">7 días</button><button class="tab on" data-wd="30">30 días</button><button class="tab" data-wd="90">3 meses</button><button class="tab" data-wd="365">1 año</button></div>
   <div id="web-res"><div class="card">Cargando…</div></div>
@@ -193,6 +199,7 @@
 <?!= incluir_('TransferenciasUI') ?>
 <?!= incluir_('RespuestasUI') ?>
 <?!= incluir_('ReservasUI') ?>
+<?!= incluir_('EditarUI') ?>
 <script>
   var K = <?= clave ?>, DUENA = <?= esDuena_(clave) ?>;
   var EST = { estado: 'Pendiente', texto: '' }, DATOS = null, timer = null;
@@ -252,7 +259,7 @@
       (s.constancia ? '<button class="ver" data-ver="' + i + '" data-c="constancia">📄 Constancia</button>' : '') +
       (s.factura ? '<button class="ver" data-ver="' + i + '" data-c="fpdf">🧾 Factura PDF</button><button class="ver" data-ver="' + i + '" data-c="fxml">🧾 XML</button>' : '') +
       '</div><div class="visor" id="v' + i + '"></div>' +
-      '<div class="acc">' + acciones(s, i) + '</div><div id="r' + i + '"></div></div></div>';
+      '<div class="acc">' + acciones(s, i) + '<button class="x-re" data-edit="solicitud" data-id="' + esc(s.id) + '">✏️ Corregir o borrar</button></div><div data-ez="solicitud-' + esc(s.id) + '"></div><div id="r' + i + '"></div></div></div>';
     return h;
   }
   function fila(k, v) { return '<div class="fila"><b>' + k + ':</b> ' + esc(v || '—') + '</div>'; }
@@ -434,6 +441,33 @@
   $('if-d').onchange = pintarInfFac; $('if-h').onchange = pintarInfFac;
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-if]'); if (b) atajoInforme(b.dataset.if); });
 
+  /* ===== Corregir / borrar (editor común) y Papelera ===== */
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-edit]') : null; if (!b || !window.EP_EDIT) return;
+    ev.preventDefault();
+    var z = document.querySelector('[data-ez="' + (b.dataset.zona || (b.dataset.edit + '-' + b.dataset.id)) + '"]'); if (!z) return;
+    EP_EDIT.abrir(z, { K: K, tipo: b.dataset.edit, id: b.dataset.id, cajera: function () { return ''; }, alGuardar: function () {
+      var sg = document.querySelector('.seg.on'); sg = sg ? sg.dataset.s : 'facturas';
+      if (sg === 'facturas') cargar(); else if (sg === 'prov' && PV === 'informe') pintarInforme(); else if (sg === 'prov') cargarProv(); else seccion(sg);
+    } });
+    if (b.dataset.zona) z.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  function cargarPapelera() {
+    $('pap-lista').innerHTML = '<div class="card">Cargando…</div>';
+    run('papeleraDatos', [K], function (r) {
+      $('pap-lista').innerHTML = r.lista.length ? r.lista.map(function (x) {
+        return '<div class="card"><div class="top"><div><div class="nom">' + esc(x.que) + ' · ' + esc(x.id) + '</div><div class="meta">' + esc(x.resumen) + '<br>Borrado el ' + esc(x.fecha) + ' por <b>' + esc(x.por) + '</b>' +
+          (x.motivo ? ' · ' + esc(String(x.motivo).replace('[restaurado]', '').trim()) : '') + '</div></div>' + (x.restaurada ? '<span class="badge b-Enviada">Restaurado</span>' : '') + '</div>' +
+          (x.restaurada ? '' : '<div class="acc"><button class="x-re" data-rest="' + x.fila + '">↩️ Restaurar</button></div>') + '<div id="rest' + x.fila + '"></div></div>';
+      }).join('') : '<div class="card vacio">La papelera está vacía. 🎉</div>';
+    }, $('pap-lista'));
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-rest]') : null; if (!b) return;
+    b.disabled = true;
+    run('papeleraRestaurar', [K, Number(b.dataset.rest)], function (r) { $('rest' + b.dataset.rest).innerHTML = '<div class="aviso ok">' + esc(r.mensaje) + '</div>'; setTimeout(cargarPapelera, 1500); }, $('rest' + b.dataset.rest));
+  });
+
   /* ===== Visitas de la web ===== */
   var WEBD = 30;
   function cargarWeb() {
@@ -465,6 +499,7 @@
     else if (s === 'transf' || s === 'provs' || s === 'resp' || s === 'reserv') montarModulo(s);
     else if (s === 'inffac' && !$('if-d').value) atajoInforme('mes');
     else if (s === 'web') cargarWeb();
+    else if (s === 'papelera') cargarPapelera();
   }
   // Pantallas compartidas con la app de Caja (TransferenciasUI, ProveedoresUI, RespuestasUI)
   var MONTADOS = {};
@@ -754,35 +789,36 @@
           (p.correo ? '<br>✉️ ' + esc(p.correo) : '<br>Sin correo del proveedor') + '</div></div>' +
           '<span class="badge b-Pendiente">Pendiente</span></div>' +
           '<div class="acc">' + (p.adjunto ? '<button class="ver" data-arch="' + i + '" data-c="adjunto">📎 Factura/nota</button>' : '') +
-          (DUENA ? '<button class="x-ok" data-pagar="' + i + '">💸 He pagado</button>' : '') + '</div><div id="pp' + i + '"></div></div>';
+          (DUENA ? '<button class="x-ok" data-pagar="' + i + '">💸 He pagado</button>' : '') + '<button class="x-re" data-edit="pago" data-id="' + esc(p.id) + '">✏️ Corregir o borrar</button></div><div data-ez="pago-' + esc(p.id) + '"></div><div id="pp' + i + '"></div></div>';
       };
       $('prov-lista').innerHTML = '<div class="kpis">' + kpi(mxn(tot), '⏳ Pendiente de pagar (' + pend.length + ')', pend.length > 0) +
           kpi(mxn(totMes), '✅ Pagado este mes (' + delMes.length + ')', false) + kpi(mxn(totHechos), '✅ Total pagado (' + hechos.length + ')', false) + '</div>' +
         '<div class="nom" style="margin:6px 0">⏳ Pendientes de pagar</div>' + (pend.length ? pend.map(tarjeta).join('') : '<div class="card vacio">No hay pagos pendientes. 🎉</div>') +
-        '<div class="card" style="overflow-x:auto"><div class="nom">✅ Pagos hechos</div>' +
+        '<div class="card" style="overflow-x:auto"><div class="nom">✅ Pagos hechos</div><div data-ez="ez-comun"></div>' +
         (hechos.length ? '<table class="ped"><tr><th>Pagado</th><th>Proveedor</th><th>Concepto</th><th style="text-align:right">Importe</th><th></th></tr>' + hechos.map(function (p) {
           var i = CAJA.pagos.indexOf(p);
           return '<tr><td class="meta" style="white-space:nowrap">' + esc(String(p.pagado).slice(0, 10)) + '</td><td><b>' + esc(p.proveedor) + '</b>' + (p.por ? '<div class="meta">' + esc(p.por) + '</div>' : '') + '</td><td class="meta">' + esc(p.concepto || '') +
             (p.aviso ? '<br>' + esc(p.aviso) : '') + '</td><td style="text-align:right;white-space:nowrap">' + mxn(p.importe) + '</td><td style="white-space:nowrap">' +
-            (p.adjunto ? '<a href="#" data-arch2="' + i + '" data-c="adjunto">📎</a> ' : '') + (p.comprobante ? '<a href="#" data-arch2="' + i + '" data-c="comprobante">🧾</a>' : '') + '</td></tr>';
+            (p.adjunto ? '<a href="#" data-arch2="' + i + '" data-c="adjunto">📎</a> ' : '') + (p.comprobante ? '<a href="#" data-arch2="' + i + '" data-c="comprobante">🧾</a> ' : '') +
+            '<a href="#" data-edit="pago" data-id="' + esc(p.id) + '" data-zona="ez-comun" title="Corregir o borrar">✏️</a></td></tr>';
         }).join('') + '<tr><td colspan="3" style="text-align:right"><b>Total pagado</b></td><td style="text-align:right;white-space:nowrap"><b>' + mxn(totHechos) + '</b></td><td></td></tr></table><div id="pp-hechos"></div>'
           : '<div class="meta">Todavía no hay pagos hechos.</div>') + '</div>';
     } else {
       var pe = CAJA.pedidos.filter(function (p) { return p.estado === 'Pendiente'; }), camino = CAJA.pedidos.filter(function (p) { return p.estado === 'Pedido'; }), he = CAJA.pedidos.filter(function (p) { return p.estado === 'Recibido'; }).slice(0, 40);
       var grupos = {};
       pe.forEach(function (p) { var k = p.proveedor || 'Sin proveedor'; (grupos[k] = grupos[k] || []).push(p); });
-      $('prov-lista').innerHTML = '<div class="meta" style="margin-bottom:8px"><b>' + pe.length + ' productos por pedir</b>. Los lunes te llega la lista de la semana.</div>' +
+      $('prov-lista').innerHTML = '<div data-ez="ez-comun"></div><div class="meta" style="margin-bottom:8px"><b>' + pe.length + ' productos por pedir</b>. Los lunes te llega la lista de la semana.</div>' +
         Object.keys(grupos).sort().map(function (g) {
           return '<div class="card"><div class="nom">🚚 ' + esc(g) + '</div><table class="ped">' + grupos[g].map(function (p) {
             return '<tr><td style="width:28px"><input type="checkbox" class="ck-ped" value="' + esc(p.id) + '"' + (DUENA ? '' : ' disabled') + '></td><td><b>' + esc(p.producto) + '</b>' +
-              (p.notas ? '<div class="meta">' + esc(p.notas) + '</div>' : '') + '</td><td>' + esc(p.cantidad) + '</td><td class="meta">' + esc(p.fecha) + (p.por ? '<br>' + esc(p.por) : '') + '</td></tr>';
+              (p.notas ? '<div class="meta">' + esc(p.notas) + '</div>' : '') + '</td><td>' + esc(p.cantidad) + '</td><td class="meta">' + esc(p.fecha) + (p.por ? '<br>' + esc(p.por) : '') + '</td><td><a href="#" data-edit="pedido" data-id="' + esc(p.id) + '" data-zona="ez-comun" title="Corregir o borrar">✏️</a></td></tr>';
           }).join('') + '</table></div>';
         }).join('') + (pe.length && DUENA ? '<button class="x-ok" id="b-pedidos" style="width:100%;padding:14px;border:0;border-radius:10px;font-weight:700">✅ Marcar seleccionados como pedidos</button><div id="r-ped"></div>' : '') +
         (pe.length ? '' : '<div class="card vacio">No hay nada por pedir. 🎉</div>') +
         (camino.length ? '<div class="card"><div class="nom">🚚 Pedidos, en camino (' + camino.length + ')</div><table class="ped">' + camino.map(function (p) {
-          return '<tr><td><b>' + esc(p.producto) + '</b><div class="meta">' + esc(p.proveedor || '') + ' · pedido ' + esc(p.pedido) + '</div></td><td>' + esc(p.cantidad) + '</td><td><button class="x-ok" data-llego="' + esc(p.id) + '" style="border:0;border-radius:8px;padding:7px 10px;font-weight:700">✅ Llegó</button></td></tr>'; }).join('') + '</table><div class="meta">La cajera también puede marcar «Ya llegó» desde su móvil.</div></div>' : '') +
+          return '<tr><td><b>' + esc(p.producto) + '</b><div class="meta">' + esc(p.proveedor || '') + ' · pedido ' + esc(p.pedido) + '</div></td><td>' + esc(p.cantidad) + ' <a href="#" data-edit="pedido" data-id="' + esc(p.id) + '" data-zona="ez-comun" title="Corregir o borrar">✏️</a></td><td><button class="x-ok" data-llego="' + esc(p.id) + '" style="border:0;border-radius:8px;padding:7px 10px;font-weight:700">✅ Llegó</button></td></tr>'; }).join('') + '</table><div class="meta">La cajera también puede marcar «Ya llegó» desde su móvil.</div></div>' : '') +
         (he.length ? '<div class="card"><div class="nom">✔ Recibidos (recientes)</div><table class="ped">' + he.map(function (p) {
-          return '<tr><td>' + esc(p.producto) + '</td><td>' + esc(p.cantidad) + '</td><td class="meta">' + esc(p.proveedor) + '</td><td class="meta">llegó ' + esc(p.recibido) + (p.recibidoPor ? '<br>' + esc(p.recibidoPor) : '') + '</td></tr>'; }).join('') + '</table></div>' : '');
+          return '<tr><td>' + esc(p.producto) + ' <a href="#" data-edit="pedido" data-id="' + esc(p.id) + '" data-zona="ez-comun" title="Corregir o borrar">✏️</a></td><td>' + esc(p.cantidad) + '</td><td class="meta">' + esc(p.proveedor) + '</td><td class="meta">llegó ' + esc(p.recibido) + (p.recibidoPor ? '<br>' + esc(p.recibidoPor) : '') + '</td></tr>'; }).join('') + '</table></div>' : '');
       if ($('b-pedidos')) $('b-pedidos').onclick = function () {
         var ids = Array.prototype.map.call(document.querySelectorAll('.ck-ped:checked'), function (c) { return c.value; });
         if (!ids.length) { $('r-ped').innerHTML = '<div class="aviso no">Marca al menos un producto.</div>'; return; }
@@ -894,8 +930,8 @@
         fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + mxn(r.pendientes.total)) +
         fila('Pedidos', r.pedidos.porPedir + ' por pedir · ' + r.pedidos.enCamino + ' en camino · ' + r.pedidos.recibidos + ' recibidos') + '</table>' +
         (P.cortes > P.validados ? '<div class="aviso no" style="margin-top:8px">Hay ' + (P.cortes - P.validados) + ' cortes sin validar: confírmalos con lo que llegó a Santander en «🧮 Cortes».</div>' : '') + '</div>' +
-        '<div class="card" style="overflow-x:auto"><div class="nom">🧮 Cortes registrados</div>' + (r.cortes.length ? '<table class="ped"><tr><th>Día</th><th style="text-align:right">Debe llegar</th><th style="text-align:right">Llegó (Santander)</th></tr>' +
-          r.cortes.map(function (c) { return '<tr><td><b>' + fb(c.fecha) + '</b><div class="meta" style="font-size:12px">' + esc(c.por) + '</div></td><td style="text-align:right">' + mxn(c.neto) + '</td><td style="text-align:right">' +
+        '<div class="card" style="overflow-x:auto"><div class="nom">🧮 Cortes registrados</div><div data-ez="ez-inf"></div>' + (r.cortes.length ? '<table class="ped"><tr><th>Día</th><th style="text-align:right">Debe llegar</th><th style="text-align:right">Llegó (Santander)</th></tr>' +
+          r.cortes.map(function (c) { return '<tr><td><b>' + fb(c.fecha) + '</b> <a href="#" data-edit="corte" data-id="' + esc(c.fecha) + '" data-zona="ez-inf" title="Borrar corte">✏️</a><div class="meta" style="font-size:12px">' + esc(c.por) + '</div></td><td style="text-align:right">' + mxn(c.neto) + '</td><td style="text-align:right">' +
             celdaValidar(c, mxn) + '</td></tr>'; }).join('') +
           '<tr><td colspan="2"><b>Total que cuenta</b></td><td style="text-align:right"><b>' + mxn(P.entro) + '</b></td></tr></table><div id="inf-vc"></div>' : '<div class="meta">Sin cortes en este periodo.</div>') + '</div>' +
         '<div class="card" style="overflow-x:auto"><div class="nom">💸 Pagos hechos</div>' + (r.pagos.length ? '<table class="ped"><tr><th>Proveedor</th><th style="text-align:right">Importe</th></tr>' +

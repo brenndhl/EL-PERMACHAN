@@ -1,0 +1,73 @@
+<!-- Editor común para corregir o borrar cualquier registro (pagos, pedidos, transferencias, proveedores, cortes,
+     reservas, solicitudes de factura). Se incluye en Caja.html y PanelAdmin.html con incluir_('EditarUI'),
+     después de ProveedoresUI (usa sus estilos .epm-*). Uso:
+       EP_EDIT.abrir(zona, { K: clave, tipo: 'pago', id: 'P-0001', cajera: function () { return codigo; }, alGuardar: function () { recargar(); } })
+     Si se vuelve a llamar con la misma zona abierta, se cierra. -->
+<style>
+  .epe { border:2px solid #a8774a; border-radius:12px; padding:12px; margin-top:8px; background:#fffdf8; }
+  .epe h4 { margin:0 0 2px; font-size:16px; } .epe .epe-res { font-size:13px; color:#6b625a; }
+  .epe-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; }
+  .epe-grid .epe-ancho { grid-column:1 / -1; }
+  @media (max-width:420px) { .epe-grid { grid-template-columns:1fr; } }
+  .epe-borrar { margin-top:12px; border-top:1px dashed #e0c9a8; padding-top:10px; }
+  .epe-mini { border:0; background:#efe6d6; color:#7a5232; border-radius:8px; padding:6px 10px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; min-height:34px; }
+</style>
+<script>
+window.EP_EDIT = (function () {
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function msg(z, t, tipo) { z.innerHTML = t ? '<div class="epm-msg ' + (tipo || 'err') + '">' + esc(t) + '</div>' : ''; }
+  function run(fn, args, ok, zona, btn) {
+    var t = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Un momento…'; }
+    google.script.run.withSuccessHandler(function (r) {
+      if (btn) { btn.disabled = false; btn.textContent = t; }
+      if (!r || r.ok === false) { msg(zona, (r && r.error) || 'No se pudo.'); return; }
+      ok(r);
+    }).withFailureHandler(function (e) { if (btn) { btn.disabled = false; btn.textContent = t; } msg(zona, (e && e.message) || 'Sin conexión. Inténtalo de nuevo.'); })[fn].apply(null, args);
+  }
+  function campo(c) {
+    var v = c.valor == null ? '' : c.valor, id = 'epe-' + c.k, ancho = (c.tipo === 'largo' || c.tipo === 'prov' || c.k === 'concepto' || c.k === 'producto' || c.k === 'nombre') ? ' epe-ancho' : '';
+    var input;
+    if (c.tipo === 'sel') input = '<select class="epm-in" data-k="' + c.k + '">' + c.opciones.map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+    else if (c.tipo === 'largo') input = '<textarea class="epm-in" data-k="' + c.k + '" rows="2">' + esc(v) + '</textarea>';
+    else {
+      var tipo = c.tipo === 'fecha' ? 'date' : c.tipo === 'hora' ? 'time' : c.tipo === 'email' ? 'email' : c.tipo === 'tel' ? 'tel' : c.tipo === 'entero' ? 'number' : 'text';
+      var modo = c.tipo === 'dinero' ? ' inputmode="decimal"' : '';
+      input = '<input class="epm-in" type="' + tipo + '" data-k="' + c.k + '"' + modo + ' value="' + esc(v) + '"' + (c.tipo === 'prov' ? ' list="dl-prov"' : '') + '>';
+    }
+    return '<div class="' + ancho.trim() + '"><label class="epm-lab" for="' + id + '">' + esc(c.label) + '</label>' + input + '</div>';
+  }
+  function abrir(zona, o) {
+    if (!zona) return;
+    if (zona.dataset.epe === o.tipo + ':' + o.id && zona.innerHTML) { zona.innerHTML = ''; zona.dataset.epe = ''; return; }
+    zona.dataset.epe = o.tipo + ':' + o.id;
+    zona.innerHTML = '<div class="epe"><div class="epm-meta">Cargando…</div></div>';
+    var caj = o.cajera ? o.cajera() : '';
+    run('registroVer', [o.K, o.tipo, o.id, caj], function (r) {
+      var h = '<div class="epe"><div class="epm-top"><div><h4>✏️ Corregir ' + esc(r.titulo.toLowerCase()) + '</h4><div class="epe-res">' + esc(r.id) + ' · ' + esc(r.resumen) + '</div></div>' +
+        '<button class="epe-mini" type="button" data-epe="cerrar">✕</button></div>';
+      if (r.editar) h += '<div class="epe-grid">' + r.campos.map(campo).join('') + '</div><div class="epm-acc"><button class="epm-btn ok" type="button" data-epe="guardar">💾 Guardar cambios</button></div>';
+      else if (r.porQue) h += '<div class="epm-msg err">' + esc(r.porQue) + '</div>';
+      else if (o.tipo === 'corte') h += '<div class="epm-meta" style="margin-top:6px">Para corregir un corte, vuelve a guardarlo con la misma fecha en «Corte»: se sustituye. Aquí puedes borrarlo si está repetido o mal.</div>';
+      if (r.borrar) h += '<div class="epe-borrar"><label class="epm-lab">¿Está repetido o es un error? Bórralo</label><input class="epm-in" data-epe="motivo" placeholder="Motivo (opcional): repetido, importe mal…">' +
+        '<div class="epm-acc"><button class="epm-btn no" type="button" data-epe="borrar">🗑 Borrar</button><span class="epm-meta" style="font-size:12px">Va a la Papelera: se puede recuperar.</span></div></div>';
+      h += '<div data-epe="msg"></div></div>';
+      zona.innerHTML = h;
+      var z = zona.querySelector('[data-epe=msg]');
+      zona.querySelector('[data-epe=cerrar]').onclick = function () { zona.innerHTML = ''; zona.dataset.epe = ''; };
+      var bg = zona.querySelector('[data-epe=guardar]');
+      if (bg) bg.onclick = function () {
+        var datos = {};
+        Array.prototype.forEach.call(zona.querySelectorAll('[data-k]'), function (i) { datos[i.dataset.k] = i.value; });
+        run('registroGuardar', [o.K, o.tipo, o.id, datos, caj], function (x) { msg(z, x.mensaje || 'Guardado.', 'ok'); setTimeout(function () { if (o.alGuardar) o.alGuardar(x); }, 900); }, z, bg);
+      };
+      var bb = zona.querySelector('[data-epe=borrar]');
+      if (bb) bb.onclick = function () {
+        if (!confirm('¿Seguro que quieres borrar ' + r.titulo.toLowerCase() + ' ' + r.id + '?\n' + r.resumen)) return;
+        run('registroBorrar', [o.K, o.tipo, o.id, zona.querySelector('[data-epe=motivo]').value, caj], function (x) { msg(z, x.mensaje || 'Borrado.', 'ok'); setTimeout(function () { if (o.alGuardar) o.alGuardar(x); }, 900); }, z, bb);
+      };
+    }, zona.querySelector('.epe') || zona);
+  }
+  return { abrir: abrir };
+})();
+</script>

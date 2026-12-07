@@ -411,6 +411,8 @@ function cajaNuevoPago(k, p) {
   if (p.correo && !emailValido_(p.correo)) return { ok: false, error: 'El correo del proveedor no es válido.' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    const rep = duplicadoReciente_(hojaPagoProv_(), d => claveNombre_(d['Proveedor']) === claveNombre_(prov) && Math.abs(num_(d['Importe']) - imp) < 0.005 && String(d['Solicitado por']) === quien, 'Fecha solicitud', 3);
+    if (rep) return { ok: true, id: rep, duplicado: true, mensaje: 'Ese pago ya estaba apuntado (' + rep + '): no se ha repetido.' };
     const id = sigId_('SIG_PAGOPROV', 'P-');
     const lim = fechaDe_(p.limite);
     const yaPagado = p.estado === 'Pagado';
@@ -437,6 +439,9 @@ function cajaNuevoPedido(k, items, cajera, estado) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const sh = hojaPedidos_(), ahora = new Date();
+    const primero = String(items[0].producto || '').trim();
+    if (items.length === 1 && duplicadoReciente_(sh, d => claveNombre_(d['Producto']) === claveNombre_(primero) && String(d['Solicitado por']) === quien, 'Fecha', 3))
+      return { ok: true, n: 0, duplicado: true, mensaje: 'Ese producto ya estaba pedido hace un momento: no se ha repetido.' };
     const est = ['Pedido', 'Recibido'].indexOf(estado) >= 0 && esDuena_(k) ? estado : 'Pendiente';
     const provs = {};
     items.forEach(it => { const n = String(it.proveedor || '').trim().slice(0, 100); if (n && !(n in provs)) provs[n] = nombreProveedor_(n); });

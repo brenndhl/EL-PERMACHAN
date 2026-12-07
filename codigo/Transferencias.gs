@@ -26,7 +26,8 @@ function transfFila_(r) {
   return { id: String(r['ID']), fecha: f, monto: num_(r['Monto']), nombre: String(r['Nombre de quien paga'] || ''),
     por: String(r['Registrado por'] || ''), registrado: fmtFecha_(r['Registrado el'], true),
     ts: r['Registrado el'] instanceof Date ? r['Registrado el'].getTime() : 0,
-    estado: estadoTransf_(r), clave: String(r['Clave de rastreo'] || '') };
+    estado: estadoTransf_(r), clave: String(r['Clave de rastreo'] || ''),
+    editable: String(r['Confirmada']).toUpperCase() !== 'SI' && String(r['Origen']) !== 'Banco' && r['Registrado el'] instanceof Date && (Date.now() - r['Registrado el'].getTime()) <= 3 * 86400000 };
 }
 
 /** 'Confirmada' (apuntada y llegó el correo del banco), 'Sin confirmar' (apuntada, aún sin correo) o 'Sin registrar' (llegó del banco y nadie la apuntó). */
@@ -80,7 +81,7 @@ function transfDatos(k, f) {
     dias: Object.keys(dias).sort().reverse().map(d => dias[d]),
     confirmadoHoy: r2_(deHoy.filter(t => t.estado === 'Confirmada').reduce((a, t) => a + t.monto, 0)),
     sinConfirmarHoy: r2_(deHoy.filter(t => t.estado !== 'Confirmada').reduce((a, t) => a + t.monto, 0)),
-    lista: lista.slice(0, 400).map(t => ({ id: t.id, fecha: t.fecha, monto: t.monto, nombre: t.nombre, por: t.por, registrado: t.registrado, estado: t.estado, clave: t.clave })) };
+    lista: lista.slice(0, 400).map(t => ({ id: t.id, fecha: t.fecha, monto: t.monto, nombre: t.nombre, por: t.por, registrado: t.registrado, estado: t.estado, clave: t.clave, editable: t.editable })) };
 }
 
 /** La cajera (o la administradora) apunta un pago por transferencia. t = {monto, fecha:'yyyy-mm-dd', nombre} */
@@ -92,6 +93,8 @@ function transfNueva(k, t, cajera) {
   if (v.error) return { ok: false, error: v.error };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    const rep = duplicadoReciente_(hojaTransf_(), d => Math.abs(num_(d['Monto']) - v.monto) < 0.005 && d['Fecha pago'] instanceof Date && ymd_(d['Fecha pago']) === v.fecha && String(d['Registrado por']) === quien, 'Registrado el', 3);
+    if (rep) return { ok: true, id: rep, monto: v.monto, fecha: v.fecha, duplicado: true, mensaje: 'Esa transferencia ya estaba apuntada (' + rep + '): no se ha repetido.' };
     const sh = hojaTransf_();
     const ligada = ligarConBanco_(sh, v.monto, v.fecha, quien, v.nombre);   // ya había llegado el correo del banco
     if (ligada) { actividad_(quien, 'Transferencia', ligada + ' · ' + v.fecha + ' · $' + v.monto.toFixed(2) + ' (confirmada)'); return { ok: true, id: ligada, monto: v.monto, fecha: v.fecha, confirmada: true }; }
