@@ -12,6 +12,7 @@
 const HOJA_INFO_ = 'Info restaurante';
 const COL_INFO_ = ['Dato', 'Valor', 'Ayuda'];
 const FICHA_CAMPOS_ = [
+  ['Acerca de', '', 'Texto de presentación del restaurante para la página web (si se deja vacío, la web usa uno por defecto).'],
   ['Horario', '', 'Días y horas de apertura. Ej.: lunes a domingo de 8:00 a 17:30.'],
   ['Dirección', '', 'Calle, número, colonia y ciudad.'],
   ['Cómo llegar / estacionamiento', '', 'Referencias, enlace de Google Maps, si hay estacionamiento.'],
@@ -36,6 +37,9 @@ function hojaInfo_() {
     sh.getRange(2, 1, FICHA_CAMPOS_.length, 3).setValues(FICHA_CAMPOS_);
     sh.setColumnWidth(1, 220); sh.setColumnWidth(2, 520); sh.setColumnWidth(3, 360);
     sh.getRange(2, 2, FICHA_CAMPOS_.length, 1).setWrap(true);
+  } else if (sh.getLastRow() > 1) {   // campos nuevos de la ficha (p. ej. «Acerca de») en hojas ya creadas
+    const ya = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim());
+    FICHA_CAMPOS_.filter(f => ya.indexOf(f[0]) < 0).forEach(f => sh.appendRow(f));
   }
   return sh;
 }

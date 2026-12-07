@@ -33,17 +33,32 @@
   .msg { padding:12px; border-radius:10px; margin-top:12px; } .msg.ok { background:#e5f4ea; color:var(--ok); } .msg.err { background:#fde8e7; color:var(--err); }
   .trampa { position:absolute; left:-9999px; }
   footer { text-align:center; color:#6b625a; font-size:14px; padding:6px 14px 28px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .chips span { background:#f5ecdf; color:#5c3d22; border-radius:999px; padding:7px 12px; font-size:15px; font-weight:600; }
+  .fotos { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .fotos a { display:block; border-radius:10px; overflow:hidden; background:#efe6d6; aspect-ratio:3/4; }
+  .fotos img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .2s; }
+  .fotos a:hover img { transform:scale(1.03); }
+  .nota { font-size:14px; color:#6b625a; }
+  @media (min-width:640px) { .fotos { grid-template-columns:repeat(4,1fr); } }
   @media (max-width:480px) { .dos { grid-template-columns:1fr; } }
 </style>
-<script type="application/ld+json" id="ld">{"@context":"https://schema.org","@type":"Restaurant","name":"Restaurante El Permachan","image":"https://brenndhl.github.io/EL-PERMACHAN/logo-512.png","url":"https://brenndhl.github.io/EL-PERMACHAN/web/","acceptsReservations":"True","hasMenu":"https://brenndhl.github.io/EL-PERMACHAN/web/#menu"}</script>
+<script type="application/ld+json" id="ld">{"@context":"https://schema.org","@type":"Restaurant","name":"Restaurante El Permachan","image":"https://brenndhl.github.io/EL-PERMACHAN/logo-512.png","url":"https://brenndhl.github.io/EL-PERMACHAN/web/","servesCuisine":"Mariscos","priceRange":"$$","acceptsReservations":"True","hasMenu":"https://brenndhl.github.io/EL-PERMACHAN/web/#menu"}</script>
 </head>
 <body>
-<header><img src="../logo-256.png" alt="El Permachan"><h1>Restaurante El Permachan</h1><p id="lema">Menú, reservas y facturas</p></header>
-<nav><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
+<header><img src="../logo-256.png" alt="El Permachan"><h1>Restaurante El Permachan</h1><p id="lema">Mariscos y más · Dolores Hidalgo, Gto.</p></header>
+<nav><a href="#acerca">👋 Nosotros</a><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#fotos">📸 Fotos</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
 <main>
+  <section id="acerca"><h2>Bienvenidos a El Permachan</h2>
+    <p id="acerca-txt">En El Permachan cocinamos mariscos, pollo, cortes, pastas y hamburguesas para disfrutar en familia, sobre la carretera México 110 en Dolores Hidalgo. Ven a comer con nosotros, pide para llevar o reserva tu mesa.</p>
+    <div class="chips"><span>🍤 Mariscos y cócteles</span><span>🍗 Pollo y cortes</span><span>🍝 Pastas</span><span>🍔 Hamburguesas</span><span>🧒 Menú infantil</span><span>👨‍👩‍👧 Ambiente familiar</span><span>🥡 Para llevar</span></div>
+    <div id="extra"></div></section>
   <section id="info"><h2>Visítanos</h2><div id="datos"><div class="dato">Cargando…</div></div>
     <a class="btn" id="mapa" href="https://maps.app.goo.gl/r652fGZ1oRGUCBDy8" target="_blank" rel="noopener">📍 Abrir en Google Maps</a></section>
   <section id="menu"><h2>Menú</h2><div id="platos">Cargando…</div></section>
+  <section id="fotos"><h2>Nuestro menú en fotos</h2>
+    <div class="fotos" id="galeria"></div>
+    <p class="nota">Toca una foto para verla en grande. Los precios pueden cambiar; los vigentes están en el menú de arriba.</p></section>
   <section id="reservar"><h2>Reservar mesa</h2>
     <form id="f" novalidate>
       <label>Nombre</label><input id="nombre" autocomplete="name" maxlength="80">
@@ -65,22 +80,39 @@
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function mxn(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MXN'; }
   var CFG = null;
+  var FOTOS = 8;   // web/fotos/menu-1.jpg … menu-8.jpg
+  (function () {
+    var g = $('galeria'), h = '';
+    for (var i = 1; i <= FOTOS; i++) h += '<a href="fotos/menu-' + i + '.jpg" target="_blank" rel="noopener"><img src="fotos/menu-' + i + '.jpg" alt="Menú de El Permachan, página ' + i + '" loading="lazy" onerror="this.parentNode.remove()"></a>';
+    g.innerHTML = h;
+  })();
+  function horas() {
+    if (!CFG) return;
+    var r = CFG.reservas, f = $('fecha').value, dia = f ? new Date(f + 'T12:00:00').getDay() : -1;
+    if (r.cerrado.indexOf(dia) >= 0) { $('hora').innerHTML = '<option value="">Ese día no tomamos reservas</option>'; return; }
+    var ult = (r.ultimaDia && r.ultimaDia[dia]) || r.ultima;
+    var a = r.abre.split(':'), u = ult.split(':'), t = Number(a[0]) * 60 + Number(a[1]), fin = Number(u[0]) * 60 + Number(u[1]), hs = '', antes = $('hora').value;
+    for (; t <= fin; t += 30) { var v = ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2); hs += '<option>' + v + '</option>'; }
+    $('hora').innerHTML = hs; if (antes) $('hora').value = antes;
+  }
+  $('fecha').addEventListener('change', horas);
   function pintar(d) {
     CFG = d; var f = d.ficha, h = '';
     if (f.horario) h += '<div class="dato"><b>🕒 Horario:</b> ' + esc(f.horario) + '</div>';
     if (f.direccion) h += '<div class="dato"><b>📍 Dirección:</b> ' + esc(f.direccion) + '</div>';
     if (f.llegar) h += '<div class="dato">' + esc(f.llegar) + '</div>';
     if (f.telefono) { var n = String(f.telefono).replace(/\D/g, '').slice(-10); h += '<div class="dato"><b>📞 WhatsApp / teléfono:</b> <a href="https://wa.me/52' + n + '">' + esc(f.telefono) + '</a></div>'; }
+    if (f.pagos) h += '<div class="dato"><b>💳 Formas de pago:</b> ' + esc(f.pagos) + '</div>';
     $('datos').innerHTML = h || '<div class="dato">Pronto publicaremos aquí nuestros datos.</div>';
+    if (f.acerca) $('acerca-txt').textContent = f.acerca;
+    if (f.eventos) $('extra').innerHTML = '<p><b>🎉 Grupos y eventos:</b> ' + esc(f.eventos) + '</p>';
     var cats = {}; d.menu.forEach(function (p) { (cats[p.categoria] = cats[p.categoria] || []).push(p); });
     $('platos').innerHTML = Object.keys(cats).length ? Object.keys(cats).map(function (c) {
       return '<div class="cat">' + esc(c) + '</div>' + cats[c].map(function (p) { return '<div class="plato"><div>' + esc(p.platillo) + (p.descripcion ? '<small>' + esc(p.descripcion) + '</small>' : '') + '</div><div class="precio">' + mxn(p.precio) + '</div></div>'; }).join('');
     }).join('') : 'Pronto publicaremos el menú.';
-    var r = d.reservas, hs = '', a = r.abre.split(':'), u = r.ultima.split(':'), t = Number(a[0]) * 60 + Number(a[1]), fin = Number(u[0]) * 60 + Number(u[1]);
-    for (; t <= fin; t += 30) { var v = ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2); hs += '<option>' + v + '</option>'; }
-    $('hora').innerHTML = hs;
+    var r = d.reservas;
     var ps = ''; for (var i = 1; i <= r.maxPersonas; i++) ps += '<option>' + i + '</option>'; $('personas').innerHTML = ps; $('personas').value = '2';
-    $('fecha').min = r.hoy; $('fecha').value = r.hoy;
+    $('fecha').min = r.hoy; $('fecha').value = r.hoy; horas();
     var ld = JSON.parse($('ld').textContent);
     if (f.direccion) ld.address = f.direccion; if (f.telefono) ld.telephone = f.telefono; if (f.horario) ld.openingHours = f.horario;
     $('ld').textContent = JSON.stringify(ld);
@@ -96,7 +128,7 @@
     fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d) })
       .then(function (r) { return r.json(); }).then(function (r) {
         b.disabled = false; b.textContent = 'Reservar';
-        if (r.ok) { res.innerHTML = '<div class="msg ok">¡Listo! Recibimos tu reserva. Te confirmamos por WhatsApp.</div>'; $('f').reset(); $('fecha').value = CFG.reservas.hoy; $('personas').value = '2'; }
+        if (r.ok) { res.innerHTML = '<div class="msg ok">¡Listo! Recibimos tu reserva. Te confirmamos por WhatsApp.</div>'; $('f').reset(); $('fecha').value = CFG.reservas.hoy; $('personas').value = '2'; horas(); }
         else res.innerHTML = '<div class="msg err">' + esc(r.error || 'No se pudo reservar.') + '</div>';
       }).catch(function () { b.disabled = false; b.textContent = 'Reservar'; res.innerHTML = '<div class="msg err">Sin conexión. Inténtalo de nuevo.</div>'; });
   });

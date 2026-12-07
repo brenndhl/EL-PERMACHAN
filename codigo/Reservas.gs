@@ -6,6 +6,7 @@
  * Ajustes en Config (todos opcionales):
  *   RESERVA_HORA_APERTURA (08:00) · RESERVA_HORA_CIERRE (17:30) · RESERVA_ANTICIPO_MIN (60: última reserva 60 min antes del cierre
  *   y mínimo 60 min de anticipación) · RESERVA_MAX_PERSONAS (12 por reserva) · RESERVA_MAX_FRANJA (40 personas por hora; 0 = sin límite)
+ *   RESERVA_CIERRE_DIAS (otra hora de cierre por día, p. ej. «0=16:30» para el domingo; es el valor por defecto)
  *   RESERVA_DIAS_CERRADO (días sin reservas, números 0=domingo … 6=sábado, separados por coma; vacío = abierto todos)
  ****************************************************************/
 
@@ -40,8 +41,17 @@ function ajustesReserva_() {
   const hm = (k, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(c[k] || d)); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; };
   return { abre: hm('RESERVA_HORA_APERTURA', '08:00'), cierra: hm('RESERVA_HORA_CIERRE', '17:30'), anticipo: n('RESERVA_ANTICIPO_MIN', 60),
     maxPersonas: n('RESERVA_MAX_PERSONAS', 12), maxFranja: n('RESERVA_MAX_FRANJA', 40),
-    cerrado: String(c.RESERVA_DIAS_CERRADO || '').split(',').map(x => x.trim()).filter(String).map(Number) };
+    cerrado: String(c.RESERVA_DIAS_CERRADO || '').split(',').map(x => x.trim()).filter(String).map(Number),
+    cierreDia: cierresPorDia_(c.RESERVA_CIERRE_DIAS === undefined || c.RESERVA_CIERRE_DIAS === '' ? '0=16:30' : c.RESERVA_CIERRE_DIAS) };
 }
+
+/** RESERVA_CIERRE_DIAS: días con otra hora de cierre, «día=HH:MM» separados por coma (0=domingo … 6=sábado). Por defecto «0=16:30» (domingo). */
+function cierresPorDia_(txt) {
+  const o = {};
+  String(txt || '').split(',').forEach(x => { const m = /^\s*([0-6])\s*=\s*(\d{1,2}):(\d{2})\s*$/.exec(x); if (m) o[Number(m[1])] = Number(m[2]) * 60 + Number(m[3]); });
+  return o;
+}
+function cierreDe_(a, dia) { return a.cierreDia[dia] !== undefined ? a.cierreDia[dia] : a.cierra; }
 function hhmm_(min) { return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
 
 /** Datos públicos para la web: ficha, menú y reglas de reserva. */
@@ -50,8 +60,9 @@ function datosWeb_() {
   const menu = leerTabla_(hojaMenu_()).filter(r => r['Platillo'] && String(r['Disponible']).toUpperCase() !== 'NO')
     .map(r => ({ categoria: String(r['Categoría'] || 'Menú'), platillo: String(r['Platillo']), descripcion: String(r['Descripción'] || ''), precio: num_(r['Precio']) }));
   return { negocio: String(cfg_().NOMBRE_NEGOCIO || ''), ficha: { horario: ficha['Horario'] || '', direccion: ficha['Dirección'] || '', telefono: ficha['Teléfono / WhatsApp'] || '',
-      llegar: ficha['Cómo llegar / estacionamiento'] || '' }, menu: menu,
-    reservas: { abre: hhmm_(a.abre), ultima: hhmm_(a.cierra - a.anticipo), maxPersonas: a.maxPersonas, cerrado: a.cerrado, hoy: hoyMx_() } };
+      llegar: ficha['Cómo llegar / estacionamiento'] || '', acerca: ficha['Acerca de'] || '', pagos: ficha['Formas de pago'] || '', eventos: ficha['Eventos y grupos'] || '' }, menu: menu,
+    reservas: { abre: hhmm_(a.abre), ultima: hhmm_(a.cierra - a.anticipo), maxPersonas: a.maxPersonas, cerrado: a.cerrado, hoy: hoyMx_(),
+      ultimaDia: Object.keys(a.cierreDia).reduce((o, d) => { o[d] = hhmm_(a.cierreDia[d] - a.anticipo); return o; }, {}) } };
 }
 
 function jsonWeb_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -80,7 +91,8 @@ function reservaPublica_(d) {
   const dia = fechaMediodia_(fecha).getDay();
   if (a.cerrado.indexOf(dia) >= 0) return { ok: false, error: 'Ese día no tomamos reservas.' };
   const [h, m] = hora.split(':').map(Number), min = h * 60 + m;
-  if (min < a.abre || min > a.cierra - a.anticipo) return { ok: false, error: 'Reservamos entre las ' + hhmm_(a.abre) + ' y las ' + hhmm_(a.cierra - a.anticipo) + '.' };
+  const cierra = cierreDe_(a, dia);
+  if (min < a.abre || min > cierra - a.anticipo) return { ok: false, error: 'Ese día reservamos entre las ' + hhmm_(a.abre) + ' y las ' + hhmm_(cierra - a.anticipo) + '.' };
   const ahoraMx = new Date(Utilities.formatDate(new Date(), TZ_MX_, "yyyy-MM-dd'T'HH:mm:ss"));
   const cuando = new Date(fecha + 'T' + ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2) + ':00');
   if (cuando - ahoraMx < a.anticipo * 60000) return { ok: false, error: 'Reserva con al menos ' + a.anticipo + ' minutos de anticipación.' };
@@ -94,7 +106,7 @@ function reservaPublica_(d) {
     }
     const id = sigId_('SIG_RESERVA', 'R-');
     agregarFila_(sh, COL_RESERVAS, { 'ID': id, 'Creada el': new Date(), 'Nombre': nombre, 'Teléfono': tel10, 'Fecha': fechaMediodia_(fecha), 'Hora': hhmm_(min), 'Personas': personas, 'Comentarios': com, 'Estado': 'Pendiente' });
-    try { enviarCorreo_(cfg_().CORREOS_AVISO, 'Reserva nueva: ' + nombre + ' · ' + fecha + ' ' + hhmm_(min), '<p>' + esc_(nombre) + ' · ' + personas + ' personas · ' + esc_(fecha) + ' ' + hhmm_(min) + '<br>Tel/WhatsApp: ' + tel10 + (com ? '<br>' + esc_(com) : '') + '</p><p>Confírmala en Caja o Administración → Reservas.</p>'); } catch (err) { Logger.log(err); }
+    try { enviarCorreo_(String(cfg_().CORREO_DUENA || cfg_().CORREOS_AVISO), 'Reserva nueva: ' + nombre + ' · ' + fecha + ' ' + hhmm_(min), '<p>' + esc_(nombre) + ' · ' + personas + ' personas · ' + esc_(fecha) + ' ' + hhmm_(min) + '<br>Tel/WhatsApp: ' + tel10 + (com ? '<br>' + esc_(com) : '') + '</p><p>Confírmala en Caja o Administración → Reservas.</p>'); } catch (err) { Logger.log(err); }
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
