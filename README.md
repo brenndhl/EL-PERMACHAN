@@ -38,3 +38,15 @@ Instalación:
 4. Implementar → Gestionar implementaciones → lápiz → **Nueva versión** → Implementar.
 5. (Opcional) IA en las respuestas: Configuración del proyecto → Propiedades del script → `ANTHROPIC_API_KEY` = tu clave de la API de Claude. Modelo en Config → `CLAUDE_MODELO` (por defecto `claude-haiku-5-5`). Sin clave todo funciona con las respuestas fijas.
 6. Rellena la ficha del restaurante (horario, dirección, reservaciones, menú…) en Administración → 💬 Respuestas → 📇 Ficha, o en la hoja *Info restaurante*.
+
+## Subir `codigo/` a Apps Script automáticamente
+
+`.github/workflows/apps-script.yml` sube la carpeta `codigo/` a Google Apps Script y actualiza la implementación cada vez que se publica un cambio en `main` (la URL de la app no cambia). Configuración, una sola vez:
+
+1. En <https://script.google.com/home/usersettings> activa **Google Apps Script API**.
+2. En un ordenador con Node: `npm i -g @google/clasp@2` y `clasp login`. Abre `~/.clasprc.json` y copia todo su contenido.
+3. En Apps Script → Configuración del proyecto copia el **ID de la secuencia de comandos**. En Implementar → Administrar implementaciones copia el **ID de la implementación** de la app web.
+4. En GitHub → Settings → Secrets and variables → Actions crea los secretos `CLASPRC_JSON` (el contenido del paso 2), `SCRIPT_ID` y `DEPLOYMENT_ID`.
+5. En GitHub → Actions → **Apps Script** → Run workflow → acción **traer**. Copia a `codigo/` los archivos del proyecto de Apps Script que aún no están aquí (sin pisar los que ya hay) y marca la carpeta como sincronizada. Hasta entonces las subidas están bloqueadas para no borrar nada.
+
+A partir de ahí, un cambio en `codigo/` publicado en `main` queda en Apps Script en un par de minutos. Si Google caduca el acceso, repite los pasos 2 y 4 (`CLASPRC_JSON`).
