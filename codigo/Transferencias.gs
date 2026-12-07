@@ -26,7 +26,8 @@ function transfFila_(r) {
   return { id: String(r['ID']), fecha: f, monto: num_(r['Monto']), nombre: String(r['Nombre de quien paga'] || ''),
     por: String(r['Registrado por'] || ''), registrado: fmtFecha_(r['Registrado el'], true),
     ts: r['Registrado el'] instanceof Date ? r['Registrado el'].getTime() : 0,
-    estado: estadoTransf_(r), clave: String(r['Clave de rastreo'] || '') };
+    estado: estadoTransf_(r), clave: String(r['Clave de rastreo'] || ''),
+    editable: String(r['Confirmada']).toUpperCase() !== 'SI' && String(r['Origen']) !== 'Banco' && r['Registrado el'] instanceof Date && (Date.now() - r['Registrado el'].getTime()) <= 3 * 86400000 };
 }
 
 /** 'Confirmada' (apuntada y llegó el correo del banco), 'Sin confirmar' (apuntada, aún sin correo) o 'Sin registrar' (llegó del banco y nadie la apuntó). */
@@ -80,7 +81,7 @@ function transfDatos(k, f) {
     dias: Object.keys(dias).sort().reverse().map(d => dias[d]),
     confirmadoHoy: r2_(deHoy.filter(t => t.estado === 'Confirmada').reduce((a, t) => a + t.monto, 0)),
     sinConfirmarHoy: r2_(deHoy.filter(t => t.estado !== 'Confirmada').reduce((a, t) => a + t.monto, 0)),
-    lista: lista.slice(0, 400).map(t => ({ id: t.id, fecha: t.fecha, monto: t.monto, nombre: t.nombre, por: t.por, registrado: t.registrado, estado: t.estado, clave: t.clave })) };
+    lista: lista.slice(0, 400).map(t => ({ id: t.id, fecha: t.fecha, monto: t.monto, nombre: t.nombre, por: t.por, registrado: t.registrado, estado: t.estado, clave: t.clave, editable: t.editable })) };
 }
 
 /** La cajera (o la administradora) apunta un pago por transferencia. t = {monto, fecha:'yyyy-mm-dd', nombre} */
@@ -92,6 +93,8 @@ function transfNueva(k, t, cajera) {
   if (v.error) return { ok: false, error: v.error };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    const rep = duplicadoReciente_(hojaTransf_(), d => Math.abs(num_(d['Monto']) - v.monto) < 0.005 && d['Fecha pago'] instanceof Date && ymd_(d['Fecha pago']) === v.fecha && String(d['Registrado por']) === quien, 'Registrado el', 3);
+    if (rep) return { ok: true, id: rep, monto: v.monto, fecha: v.fecha, duplicado: true, mensaje: 'Esa transferencia ya estaba apuntada (' + rep + '): no se ha repetido.' };
     const sh = hojaTransf_();
     const ligada = ligarConBanco_(sh, v.monto, v.fecha, quien, v.nombre);   // ya había llegado el correo del banco
     if (ligada) { actividad_(quien, 'Transferencia', ligada + ' · ' + v.fecha + ' · $' + v.monto.toFixed(2) + ' (confirmada)'); return { ok: true, id: ligada, monto: v.monto, fecha: v.fecha, confirmada: true }; }
@@ -157,7 +160,9 @@ function ligarConBanco_(sh, monto, fecha, quien, nombre) {
   return '';
 }
 
-/** Saca monto, fecha, ordenante y clave de rastreo del texto de un correo de Santander. */
+/** Saca monto, fecha, ordenante y clave de rastreo del texto de un correo de Santander.
+ *  Correo real (asunto «Has recibido un depósito a tu cuenta», de notificacion@operaciones.santander.com.mx):
+ *  «recibiste vía SPEI un abono por $920.00 MXN … Fecha: 30/11/2026 … Clave de rastreo: MBAN01… Concepto de pago: …» */
 function datosCorreoSantander_(texto, fechaCorreo) {
   const t = String(texto || '').replace(/\u00a0/g, ' ');
   const m = /\$\s*([\d.,]+)/.exec(t) || /(?:importe|monto)[^\d]{0,20}([\d.,]+)/i.exec(t);
@@ -166,7 +171,8 @@ function datosCorreoSantander_(texto, fechaCorreo) {
   const ord = /(?:ordenante|de parte de|enviada? por|remitente|nombre del ordenante)[:\s]*([^\n\r|]{3,80})/i.exec(t);
   const fm = /(\d{2})[\/-](\d{2})[\/-](\d{4})/.exec(t);
   const fecha = fm ? fm[3] + '-' + fm[2] + '-' + fm[1] : Utilities.formatDate(fechaCorreo, TZ_MX_, 'yyyy-MM-dd');
-  return { monto: monto, fecha: fecha, nombre: ord ? ord[1].trim() : '', clave: cr ? cr[1] : '' };
+  const conc = /concepto(?:\s+de\s+pago)?[:\s]*([^\n\r|]{2,80})/i.exec(t);
+  return { monto: monto, fecha: fecha, nombre: ord ? ord[1].trim() : (conc ? 'Concepto: ' + conc[1].trim() : ''), clave: cr ? cr[1] : '' };
 }
 
 /** Activador cada 15–30 min: lee los correos de Santander y confirma (o añade) las transferencias. */
@@ -174,7 +180,7 @@ function confirmarTransferenciasSantander() {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
-    const hilos = GmailApp.search('from:santander subject:transferencia -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    const hilos = GmailApp.search('from:santander subject:("recibido un depósito" OR "recibiste" OR "has recibido") -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
     const sh = hojaTransf_();
     hilos.forEach(h => {
       h.getMessages().forEach(m => {

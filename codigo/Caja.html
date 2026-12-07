@@ -153,6 +153,7 @@
 <?!= incluir_('TransferenciasUI') ?>
 <?!= incluir_('RespuestasUI') ?>
 <?!= incluir_('ReservasUI') ?>
+<?!= incluir_('EditarUI') ?>
 <script>
   var K = <?= clave ?>, D = null, CAJERA = null;
   try { CAJERA = JSON.parse(localStorage.getItem('ep_cajera') || 'null'); } catch (e) { CAJERA = null; }
@@ -199,7 +200,8 @@
       var fila = function (p) {
         return '<div class="fila"><div><b>' + esc(p.proveedor) + '</b> · ' + mxn(p.importe) + '<div class="meta">' + esc(p.fecha) + (p.por ? ' · ' + esc(p.por) : '') + (p.concepto ? ' · ' + esc(p.concepto) : '') +
           (p.pagado ? '<br>Pagado ' + esc(p.pagado) : (p.limite ? '<br>Antes del ' + esc(p.limite) : '')) + '</div></div>' +
-          '<span class="chip c-' + esc(p.estado) + '">' + esc(p.estado) + '</span></div>';
+          '<button class="epe-mini" type="button" data-edit="pago" data-id="' + esc(p.id) + '" style="margin-top:6px">✏️ Corregir o borrar</button></div>' +
+          '<span class="chip c-' + esc(p.estado) + '">' + esc(p.estado) + '</span></div><div data-ez="pago-' + esc(p.id) + '"></div>';
       };
       $('l-pagos').innerHTML = '<div class="calc" style="margin-top:0"><div><span>⏳ Pendiente de pagar (' + pend.length + ')</span><span>' + mxn(suma(pend)) + '</span></div>' +
           '<div><span>✅ Pagado este mes (' + delMes.length + ')</span><span>' + mxn(suma(delMes)) + '</span></div>' +
@@ -211,8 +213,9 @@
       $('l-pedidos').innerHTML = r.pedidos.length ? r.pedidos.slice(0, 60).map(function (p) {
         return '<div class="fila"><div><b>' + esc(p.producto) + '</b> · ' + esc(p.cantidad) + '<div class="meta">' + esc(p.proveedor || 'Sin proveedor') + ' · ' + esc(p.fecha) + (p.por ? ' · ' + esc(p.por) : '') +
           (p.pedido && p.estado !== 'Pendiente' ? '<br>Pedido el ' + esc(p.pedido) : '') + (p.recibido ? '<br>Llegó el ' + esc(p.recibido) + (p.recibidoPor ? ' · ' + esc(p.recibidoPor) : '') : '') + '</div>' +
-          (p.estado !== 'Recibido' ? '<button class="llego" data-llego="' + esc(p.id) + '">✅ Ya llegó</button>' : '') +
-          '</div><span class="chip c-' + esc(p.estado) + '">' + esc(EST[p.estado] || p.estado) + '</span></div>';
+          (p.estado !== 'Recibido' ? '<button class="llego" data-llego="' + esc(p.id) + '">✅ Ya llegó</button> ' : '') +
+          '<button class="epe-mini" type="button" data-edit="pedido" data-id="' + esc(p.id) + '">✏️ Corregir o borrar</button>' +
+          '</div><span class="chip c-' + esc(p.estado) + '">' + esc(EST[p.estado] || p.estado) + '</span></div><div data-ez="pedido-' + esc(p.id) + '"></div>';
       }).join('') : 'Todavía no hay pedidos.';
       D.corteHoy = r.corteHoy; revisarHora();
       var cs = r.cortes || { lista: [] }, cl = cs.lista || [];
@@ -225,7 +228,7 @@
       $('l-cortes').innerHTML = cl.length ? cl.slice(0, 31).map(function (c) {
         var efe = c.contado === null ? '' : (Math.abs(c.diferencia) < 0.5 ? '<span class="chip c-Pagado">Efectivo cuadra</span>' : '<span class="chip c-Pendiente">' + (c.diferencia > 0 ? 'Sobra' : 'Falta') + ' ' + mxn(Math.abs(c.diferencia)) + '</span>');
         return '<div class="fila"><div><b>' + esc(fechaBonita(c.fecha)) + '</b> · tarjeta ' + mxn(c.tarjeta) + '<div class="meta">Comisión ' + mxn(c.comision) +
-          ' · llegan <b>' + mxn(c.neto) + '</b>' + (c.pagos ? '<br>Pagos a proveedores −' + mxn(c.pagos) + ' · queda <b>' + mxn(c.queda) + '</b>' : '') + '</div></div>' + efe + '</div>';
+          ' · llegan <b>' + mxn(c.neto) + '</b>' + (c.pagos ? '<br>Pagos a proveedores −' + mxn(c.pagos) + ' · queda <b>' + mxn(c.queda) + '</b>' : '') + '</div><button class="epe-mini" type="button" data-edit="corte" data-id="' + esc(c.fecha) + '" style="margin-top:6px">✏️ Corregir o borrar</button></div>' + efe + '</div><div data-ez="corte-' + esc(c.fecha) + '"></div>';
       }).join('') : 'Todavía no hay cortes.';
     }, function (e) { $('l-pagos').innerHTML = $('l-pedidos').innerHTML = '<div class="msg err">' + esc(e) + '</div>'; });
   }
@@ -342,6 +345,12 @@
   var ES_ADMIN = <?= esDuena_(clave) ?>;
   if (ES_ADMIN) { CAJERA = { codigo: '', nombre: 'Brenda (administración)' }; entrado(); $('b-salir').style.display = 'none'; }
   else if (CAJERA) entrado(); else salir();
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-edit]') : null; if (!b || !window.EP_EDIT) return;
+    var z = document.querySelector('[data-ez="' + b.dataset.edit + '-' + b.dataset.id + '"]');
+    if (b.dataset.edit === 'corte' && !CAJERA) { salir(); return; }
+    EP_EDIT.abrir(z, { K: K, tipo: b.dataset.edit, id: b.dataset.id, cajera: cod, alGuardar: function (x) { if (b.dataset.edit !== 'corte' || x) cargar(); } });
+  });
   $('l-pedidos').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-llego]'); if (!b) return;
     llamar('cajaRecibido', [K, [b.dataset.llego], cod()], function () { cargar(); }, function (e) { alert(e); }, b);

@@ -83,8 +83,7 @@ window.EP_TRANSF = (function () {
           var i = r.lista.indexOf(t);
           return '<div style="border-top:1px solid #eee;padding:8px 0"><div class="epm-top"><div><b>' + mxn(t.monto) + '</b> ' + insignia(t.estado) + (t.nombre ? ' · ' + esc(t.nombre) : '') +
             '<div class="epm-meta" style="font-size:12px">' + esc(t.id) + ' · ' + esc(t.por) + ' · ' + esc(t.registrado) + '</div></div>' +
-            (r.duena ? '<span style="white-space:nowrap"><button class="epm-btn sec" type="button" data-te="' + i + '" style="padding:6px 10px">✏️</button> ' +
-              '<button class="epm-btn no" type="button" data-td="' + i + '" style="padding:6px 10px">🗑</button></span>' : '') + '</div><div data-tz="' + i + '"></div></div>';
+            (r.duena || t.editable ? '<button class="epm-btn sec" type="button" data-te="' + i + '" style="padding:6px 10px;white-space:nowrap">✏️ Corregir</button>' : '') + '</div><div data-tz="' + i + '"></div></div>';
         }).join('') + '</div>';
     });
     q('[data-t=lista]').innerHTML = h;
@@ -99,6 +98,11 @@ window.EP_TRANSF = (function () {
       var t = S.datos.lista[Number(b.dataset.td)];
       if (!confirm('¿Borrar la transferencia de ' + mxn(t.monto) + ' del ' + fb(t.fecha) + (t.nombre ? ' (' + t.nombre + ')' : '') + '?')) return;
       run('transfBorrar', [S.K, t.id], function () { cargar(); }, q('[data-tz="' + b.dataset.td + '"]'), b); return;
+    }
+    if (b.dataset.te !== undefined && window.EP_EDIT) {
+      var t2 = S.datos.lista[Number(b.dataset.te)];
+      EP_EDIT.abrir(q('[data-tz="' + b.dataset.te + '"]'), { K: S.K, tipo: 'transf', id: t2.id, cajera: S.cajera, alGuardar: function () { cargar(); if (S.alGuardar) S.alGuardar(); } });
+      return;
     }
     if (b.dataset.te !== undefined) {
       var i = b.dataset.te, x = S.datos.lista[Number(i)], z = q('[data-tz="' + i + '"]');

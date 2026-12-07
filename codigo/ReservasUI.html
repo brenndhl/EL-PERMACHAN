@@ -39,11 +39,14 @@ window.EP_RESERVAS = (function () {
           '<span class="epm-chip" style="color:' + col + '">' + esc(x.estado) + '</span></div><div class="epm-acc">' +
           (x.estado !== 'Confirmada' ? '<button class="epm-btn ok" type="button" data-rv="' + i + '" data-e="Confirmada">✔ Confirmar</button>' : '') +
           (x.estado !== 'Cancelada' ? '<button class="epm-btn no" type="button" data-rv="' + i + '" data-e="Cancelada">✖ Cancelar</button>' : '') +
-          '<a class="epm-rap" title="Avisar por WhatsApp" href="https://wa.me/52' + esc(x.telefono) + '?text=' + msg + '" target="_blank" rel="noopener">💬</a></div></div>';
+          '<button class="epm-btn sec" type="button" data-red="' + i + '">✏️ Corregir</button>' +
+          '<a class="epm-rap" title="Avisar por WhatsApp" href="https://wa.me/52' + esc(x.telefono) + '?text=' + msg + '" target="_blank" rel="noopener">💬</a></div><div data-rz="' + i + '"></div></div>';
       }).join('') + '</div>';
     }).join('') : '<div class="epm-card epm-meta" style="text-align:center">No hay reservas próximas.</div>';
   }
   function clic(ev) {
+    var e = ev.target.closest ? ev.target.closest('button[data-red]') : null;
+    if (e && window.EP_EDIT) { var y = S.datos.lista[Number(e.dataset.red)]; EP_EDIT.abrir(q('[data-rz="' + e.dataset.red + '"]'), { K: S.K, tipo: 'reserva', id: y.id, cajera: S.cajera, alGuardar: cargar }); return; }
     var b = ev.target.closest ? ev.target.closest('button[data-rv]') : null; if (!b) return;
     var x = S.datos.lista[Number(b.dataset.rv)];
     run('reservaEstado', [S.K, x.id, b.dataset.e, S.cajera()], function () { cargar(); }, b);

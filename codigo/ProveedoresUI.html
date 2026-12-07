@@ -88,7 +88,7 @@ window.EP_PROV = (function () {
       (p.correo ? '<a class="epm-rap" title="Escribir correo" href="mailto:' + esc(p.correo) + '?subject=' + asunto + '" target="_blank">✉️</a>' : '') +
       (p.whatsapp ? '<a class="epm-rap" title="WhatsApp" href="https://wa.me/' + esc(p.whatsapp) + '" target="_blank" rel="noopener">💬</a>' : '') +
       '<button class="epm-btn sec" type="button" data-pv-ed="' + i + '">✏️ Editar</button>' +
-      (S.datos.duena ? '<button class="epm-btn no" type="button" data-pv-del="' + i + '">🗑 Borrar</button>' : '') +
+      '<button class="epm-btn no" type="button" data-pv-del="' + i + '">🗑 Borrar</button>' +
       '</div>' + hist + '<div data-pv-zona="' + i + '"></div></div>';
   }
   function form(p, dest) {
@@ -121,8 +121,8 @@ window.EP_PROV = (function () {
     if (b.dataset.pvEd !== undefined) { var z = q('[data-pv-zona="' + b.dataset.pvEd + '"]'); if (z.innerHTML) { z.innerHTML = ''; return; } form(S.datos.lista[Number(b.dataset.pvEd)], z); return; }
     if (b.dataset.pvDel !== undefined) {
       var p = S.datos.lista[Number(b.dataset.pvDel)];
-      if (!confirm('¿Borrar el proveedor «' + p.nombre + '»? Sus pagos y pedidos se conservan.')) return;
-      run('proveedorBorrar', [S.K, p.id], function () { cargar(); }, q('[data-pv-zona="' + b.dataset.pvDel + '"]'), b);
+      if (!confirm('¿Borrar el proveedor «' + p.nombre + '»? Sus pagos y pedidos se conservan y se puede recuperar desde la Papelera.')) return;
+      run('registroBorrar', [S.K, 'proveedor', p.id, '', S.cajera ? S.cajera() : ''], function () { cargar(); }, q('[data-pv-zona="' + b.dataset.pvDel + '"]'), b);
     }
   }
   return { montar: montar, recargar: cargar };
