@@ -1,0 +1,212 @@
+/****************************************************************
+ * FACTURAS DE PROVEEDORES (#17 y #20)
+ *  - Cada hora revisa en Gmail los correos con XML de CFDI que aún no tienen la etiqueta
+ *    «Permachan/Factura revisada»: comprueba los datos del receptor y lo apunta en la hoja
+ *    «Facturas proveedores».
+ *  - Las correctas se mandan a la contadora en UN correo al día (~18:00, con PDF + XML).
+ *  - Las que traen errores NO se mandan: aparecen en Administración → Proveedores y desde ahí se
+ *    puede pedir al proveedor que las corrija.
+ * Configuración (hoja Config; la crea instalarFacturasProveedores):
+ *   RFC_NEGOCIO, NOMBRE_FISCAL, CP_FISCAL   datos fiscales que deben traer las facturas
+ *   FACTURAS_PRUEBA = SI                    modo prueba: el resumen va a la dueña y no a la contadora
+ ****************************************************************/
+
+const HOJA_FACT_PROV_ = 'Facturas proveedores';
+const COL_FACT_PROV = ['ID', 'Recibida el', 'Proveedor', 'RFC emisor', 'Nombre emisor', 'UUID', 'Folio', 'Fecha factura', 'Total',
+  'Estado', 'Errores', 'Correo remitente', 'Mensaje ID', 'Archivos', 'Enviada a contadora', 'Aviso al proveedor'];
+const ETQ_FACT_REV_ = 'Permachan/Factura revisada';
+const REGIMEN_RECEPTOR_ = '626';   // RESICO
+const USO_CFDI_ = 'G03';           // Gastos en general
+
+function hojaFactProv_() {
+  const nueva = !ss_().getSheetByName(HOJA_FACT_PROV_);
+  const sh = asegurarCols_(hojaCon_(HOJA_FACT_PROV_, COL_FACT_PROV), COL_FACT_PROV);
+  if (nueva) {
+    sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+    sh.getRange(2, 9, sh.getMaxRows() - 1, 1).setNumberFormat('$#,##0.00');
+  }
+  return sh;
+}
+
+/** Ejecutar UNA vez: crea los datos de Config, la hoja y los dos activadores (cada hora y diario a las 18). */
+function instalarFacturasProveedores() {
+  const c = cfg_();
+  ['RFC_NEGOCIO', 'NOMBRE_FISCAL', 'CP_FISCAL'].forEach(k => { if (c[k] === undefined) setConfig_(k, ''); });
+  if (c.FACTURAS_PRUEBA === undefined) setConfig_('FACTURAS_PRUEBA', 'SI');
+  hojaFactProv_();
+  ScriptApp.getProjectTriggers().forEach(t => { if (['revisarFacturasProveedores', 'enviarResumenFacturasProveedores'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('revisarFacturasProveedores').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('enviarResumenFacturasProveedores').timeBased().atHour(18).everyDays(1).inTimezone(TZ_MX_).create();
+  Logger.log('Listo. Rellena RFC_NEGOCIO, NOMBRE_FISCAL y CP_FISCAL en Config. FACTURAS_PRUEBA=SI manda los resúmenes solo a la dueña; cámbialo a NO para activarlos.');
+}
+
+/* ---------------------------- Lectura del CFDI ---------------------------- */
+
+function atributos_(el) { const o = {}; el.getAttributes().forEach(a => { o[a.getName()] = a.getValue(); }); return o; }
+
+/** Devuelve los datos relevantes de un XML de CFDI (3.3 o 4.0) o {error}. */
+function leerCfdi_(xml) {
+  let raiz;
+  try { raiz = XmlService.parse(xml).getRootElement(); } catch (e) { return { error: 'El XML no se puede leer.' }; }
+  if (raiz.getName() !== 'Comprobante') return { error: 'El XML no es un CFDI.' };
+  const o = { comp: atributos_(raiz), emisor: {}, receptor: {}, uuid: '' };
+  const visita = el => {
+    const n = el.getName();
+    if (n === 'Emisor') o.emisor = atributos_(el);
+    else if (n === 'Receptor') o.receptor = atributos_(el);
+    else if (n === 'TimbreFiscalDigital') o.uuid = atributos_(el).UUID || '';
+    el.getChildren().forEach(visita);
+  };
+  visita(raiz);
+  return o;
+}
+
+function normTxt_(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+/** Lista de errores de una factura (vacía si está bien). */
+function erroresFactura_(d, tienePdf) {
+  const c = cfg_(), err = [];
+  const rfc = String(c.RFC_NEGOCIO || '').trim().toUpperCase(), nom = normTxt_(c.NOMBRE_FISCAL), cp = String(c.CP_FISCAL || '').trim();
+  if (!rfc) err.push('Falta configurar RFC_NEGOCIO en Config (no se pudo comprobar el receptor).');
+  else if (String(d.receptor.Rfc || '').toUpperCase() !== rfc) err.push('RFC del receptor incorrecto: trae ' + (d.receptor.Rfc || '(vacío)') + ' y debe ser ' + rfc + '.');
+  if (nom && normTxt_(d.receptor.Nombre) !== nom) err.push('Nombre del receptor incorrecto: trae «' + (d.receptor.Nombre || '') + '».');
+  const reg = d.receptor.RegimenFiscalReceptor;
+  if (reg !== REGIMEN_RECEPTOR_) err.push('Régimen fiscal del receptor: trae ' + (reg || '(vacío)') + ' y debe ser ' + REGIMEN_RECEPTOR_ + ' (RESICO).');
+  if (d.receptor.UsoCFDI !== USO_CFDI_) err.push('Uso de CFDI: trae ' + (d.receptor.UsoCFDI || '(vacío)') + ' y debe ser ' + USO_CFDI_ + ' (Gastos en general).');
+  if (cp && String(d.receptor.DomicilioFiscalReceptor || '') !== cp) err.push('Código postal del receptor: trae ' + (d.receptor.DomicilioFiscalReceptor || '(vacío)') + ' y debe ser ' + cp + '.');
+  if (!d.uuid) err.push('La factura no está timbrada (no trae UUID).');
+  if (!tienePdf) err.push('Falta el PDF de la factura.');
+  return err;
+}
+
+/** Proveedor de la lista por RFC emisor o por correo del remitente; si no, «Proveedor nuevo». */
+function proveedorDeFactura_(rfcEmisor, remitente, nombreEmisor) {
+  const k = String(remitente || '').toLowerCase();
+  let lista = [];
+  try { lista = proveedoresLista_(); } catch (e) { Logger.log(e); }
+  const p = lista.filter(x => x.correo && k.indexOf(x.correo.toLowerCase()) >= 0)[0] ||
+            lista.filter(x => claveNombre_(x.nombre) === claveNombre_(nombreEmisor))[0];
+  return p ? p.nombre : 'Proveedor nuevo: ' + (nombreEmisor || rfcEmisor);
+}
+
+/* ---------------------------- Revisión (cada hora) ---------------------------- */
+
+function revisarFacturasProveedores() {
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
+  try {
+    const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
+    const hilos = GmailApp.search('has:attachment filename:xml -label:"' + ETQ_FACT_REV_ + '" newer_than:30d', 0, 30);
+    const sh = hojaFactProv_();
+    const uuids = {}; leerTabla_(sh).forEach(r => { if (r['UUID']) uuids[String(r['UUID'])] = true; });
+    hilos.forEach(h => {
+      h.getMessages().forEach(m => {
+        const adj = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
+        const xmls = adj.filter(a => /\.xml$/i.test(a.getName()));
+        const pdfs = adj.filter(a => /\.pdf$/i.test(a.getName()));
+        xmls.forEach(a => {
+          const d = leerCfdi_(a.getDataAsString('UTF-8'));
+          if (d.error) return;                                   // XML que no es factura: se ignora
+          if (d.uuid && uuids[d.uuid]) return;                   // ya registrada
+          const err = erroresFactura_(d, pdfs.length > 0);
+          const remit = m.getFrom();
+          const f = d.comp.Fecha ? new Date(d.comp.Fecha) : '';
+          agregarFila_(sh, COL_FACT_PROV, { 'ID': sigId_('SIG_FACTPROV', 'FP-'), 'Recibida el': m.getDate(),
+            'Proveedor': proveedorDeFactura_(d.emisor.Rfc, remit, d.emisor.Nombre), 'RFC emisor': d.emisor.Rfc || '', 'Nombre emisor': d.emisor.Nombre || '',
+            'UUID': d.uuid, 'Folio': (d.comp.Serie || '') + (d.comp.Folio || ''), 'Fecha factura': f, 'Total': num_(d.comp.Total),
+            'Estado': err.length ? 'Con errores' : 'Correcta', 'Errores': err.join(' | '), 'Correo remitente': remit, 'Mensaje ID': m.getId(),
+            'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | ') });
+          if (d.uuid) uuids[d.uuid] = true;
+        });
+      });
+      h.addLabel(etq);
+    });
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------------------------- Resumen diario a la contadora ---------------------------- */
+
+function enviarResumenFacturasProveedores() {
+  const c = cfg_(), prueba = String(c.FACTURAS_PRUEBA || 'SI').toUpperCase() !== 'NO';
+  const sh = hojaFactProv_(), filas = leerTabla_(sh);
+  const pend = filas.map((r, i) => ({ r: r, fila: i + 2 })).filter(x => x.r['ID'] && x.r['Estado'] === 'Correcta' && !x.r['Enviada a contadora']);
+  if (!pend.length) return { enviadas: 0 };
+  const para = prueba ? String(c.CORREO_DUENA || c.CORREOS_AVISO) : correoContadora_();
+  if (!para) { Logger.log('No hay correo de la contadora.'); return { enviadas: 0 }; }
+  const adj = [], lineas = [];
+  pend.forEach(x => {
+    const nombres = String(x.r['Archivos'] || '').split(' | ');
+    try {
+      GmailApp.getMessageById(String(x.r['Mensaje ID'])).getAttachments().forEach(a => { if (nombres.indexOf(a.getName()) >= 0 && !adj.some(y => y.getName() === a.getName())) adj.push(a.copyBlob()); });
+    } catch (e) { Logger.log('Adjuntos de ' + x.r['ID'] + ': ' + e); }
+    lineas.push('<tr><td>' + esc_(x.r['Proveedor']) + '</td><td>' + esc_(x.r['Folio']) + '</td><td align="right">' + esc_('$' + num_(x.r['Total']).toFixed(2)) + '</td></tr>');
+  });
+  const html = '<div style="font-family:Arial,sans-serif"><p>' + (prueba ? '<b>[PRUEBA — no se envió a la contadora]</b><br>' : '') +
+    'Facturas de proveedores de ' + esc_(c.NOMBRE_NEGOCIO) + ' (' + pend.length + '), con PDF y XML adjuntos.</p>' +
+    '<table cellpadding="6" style="border-collapse:collapse"><tr style="background:#e8f0f2"><th align="left">Proveedor</th><th align="left">Folio</th><th align="right">Total</th></tr>' + lineas.join('') + '</table></div>';
+  GmailApp.sendEmail(para, 'Facturas de proveedores — ' + c.NOMBRE_NEGOCIO + ' — ' + hoyMx_(), 'Facturas de proveedores adjuntas.', { htmlBody: html, attachments: adj, name: String(c.NOMBRE_NEGOCIO) });
+  if (!prueba) {   // en modo prueba no se marcan, para poder repetir el envío
+    const col = COL_FACT_PROV.indexOf('Enviada a contadora') + 1, ahora = new Date();
+    pend.forEach(x => sh.getRange(x.fila, col).setValue(ahora).setNumberFormat('dd/mm/yyyy hh:mm'));
+  }
+  return { enviadas: pend.length, para: para, prueba: prueba };
+}
+
+/* ---------------------------- Para la pantalla de Proveedores ---------------------------- */
+
+/** Por proveedor (nombre → última factura) para Administración y Caja. */
+function facturasProvResumen_() {
+  const out = {};
+  leerTabla_(hojaFactProv_()).filter(r => r['ID']).forEach(r => {
+    const f = r['Fecha factura'] instanceof Date ? r['Fecha factura'] : (r['Recibida el'] instanceof Date ? r['Recibida el'] : null);
+    const k = claveNombre_(r['Proveedor']);
+    const x = out[k] || (out[k] = { n: 0, ultima: null, hist: [] });
+    x.n++;
+    const item = { id: String(r['ID']), fecha: f ? ymd_(f) : '', ts: f ? f.getTime() : 0, total: num_(r['Total']), estado: String(r['Estado']), errores: String(r['Errores'] || ''), folio: String(r['Folio'] || ''), aviso: String(r['Aviso al proveedor'] || '') ? true : false };
+    x.hist.push(item);
+    if (!x.ultima || item.ts > x.ultima.ts) x.ultima = item;
+  });
+  Object.keys(out).forEach(k => { out[k].hist.sort((a, b) => b.ts - a.ts); out[k].hist = out[k].hist.slice(0, 12); });
+  return out;
+}
+
+/** Facturas con errores sin resolver (para el aviso de Administración). */
+function facturasProvConErrores(k) {
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  const lista = leerTabla_(hojaFactProv_()).filter(r => r['ID'] && r['Estado'] === 'Con errores').map(r => ({
+    id: String(r['ID']), proveedor: String(r['Proveedor']), folio: String(r['Folio'] || ''), total: num_(r['Total']),
+    fecha: r['Recibida el'] instanceof Date ? ymd_(r['Recibida el']) : '', errores: String(r['Errores'] || '').split(' | '), avisado: String(r['Aviso al proveedor'] || '') }));
+  return { ok: true, lista: lista.sort((a, b) => (a.fecha < b.fecha ? 1 : -1)) };
+}
+
+/** Escribe al proveedor pidiendo que corrija sus datos fiscales (solo la administradora). */
+function facturaProvAvisarProveedor(k, id) {
+  if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora puede escribir al proveedor.' };
+  const c = cfg_(), sh = hojaFactProv_(), v = leerTabla_(sh);
+  for (let i = 0; i < v.length; i++) if (String(v[i]['ID']) === String(id)) {
+    const r = v[i];
+    const prov = proveedoresLista_().filter(p => claveNombre_(p.nombre) === claveNombre_(r['Proveedor']))[0];
+    let para = (prov && prov.correo) || String(r['Correo remitente'] || '').replace(/^.*<|>.*$/g, '');
+    if (!emailValido_(para)) return { ok: false, error: 'No tengo un correo válido de este proveedor. Añádelo en Proveedores.' };
+    const errs = String(r['Errores'] || '').split(' | ').filter(String);
+    const html = '<div style="font-family:Arial,sans-serif;font-size:15px"><p>Buen día. Revisamos la factura ' + esc_(r['Folio'] || r['UUID']) + ' y necesita corregirse:</p><ul>' +
+      errs.map(e => '<li>' + esc_(e) + '</li>').join('') + '</ul><p><b>Nuestros datos fiscales:</b><br>Nombre: ' + esc_(c.NOMBRE_FISCAL) + '<br>RFC: ' + esc_(c.RFC_NEGOCIO) +
+      '<br>Código postal: ' + esc_(c.CP_FISCAL) + '<br>Régimen fiscal: 626 – Régimen Simplificado de Confianza<br>Uso de CFDI: G03 – Gastos en general</p>' +
+      '<p>Por favor cancele la anterior y envíe la nueva (PDF + XML) a este correo. Gracias.<br>' + esc_(c.NOMBRE_NEGOCIO) + '</p></div>';
+    GmailApp.sendEmail(para, 'Corrección de factura — ' + c.NOMBRE_NEGOCIO, 'Su factura necesita corregirse.', { htmlBody: html, name: String(c.NOMBRE_NEGOCIO) });
+    sh.getRange(i + 2, COL_FACT_PROV.indexOf('Aviso al proveedor') + 1).setValue(new Date()).setNumberFormat('dd/mm/yyyy hh:mm');
+    actividad_('Administración', 'Aviso a proveedor', r['ID'] + ' · ' + r['Proveedor']);
+    return { ok: true, para: para };
+  }
+  return { ok: false, error: 'No encuentro esa factura.' };
+}
+
+/** La administradora marca una factura con errores como resuelta (p. ej. ya llegó la corregida). */
+function facturaProvDescartar(k, id) {
+  if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
+  const sh = hojaFactProv_(), v = leerTabla_(sh);
+  for (let i = 0; i < v.length; i++) if (String(v[i]['ID']) === String(id)) {
+    sh.getRange(i + 2, COL_FACT_PROV.indexOf('Estado') + 1).setValue('Descartada');
+    return { ok: true };
+  }
+  return { ok: false, error: 'No encuentro esa factura.' };
+}

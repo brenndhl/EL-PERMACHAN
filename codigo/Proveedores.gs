@@ -57,7 +57,10 @@ function filaProv_(r) {
 }
 
 function proveedoresLista_() {
+  let fp = {};
+  try { fp = facturasProvResumen_(); } catch (e) { Logger.log(e); }
   return leerTabla_(hojaProveedores_()).filter(r => r['ID'] && r['Nombre']).map(filaProv_)
+    .map(p => { const f = fp[claveNombre_(p.nombre)]; p.facturas = f ? { n: f.n, ultima: f.ultima, hist: f.hist } : null; return p; })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 

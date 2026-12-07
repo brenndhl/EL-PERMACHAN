@@ -70,7 +70,7 @@
   </div>
 </div>
 <div id="aviso-corte">⏰ Ya son las 5: haz el corte de hoy. Toca aquí.</div>
-<div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="transf">📲<br>Transferencias</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="prov">🚚<br>Proveedores</button><button data-t="rfc">🔎<br>RFC</button><button data-t="resp">💬<br>Respuestas</button></div>
+<div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="transf">📲<br>Transferencias</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="prov">🚚<br>Proveedores</button><button data-t="rfc">🔎<br>RFC</button><button data-t="reserv">📅<br>Reservas</button><button data-t="resp">💬<br>Respuestas</button></div>
 <main>
   <section id="t-pagos">
     <div class="card">
@@ -147,10 +147,12 @@
   <section id="t-transf" class="oculto"><div id="transf-cont"></div></section>
   <section id="t-prov" class="oculto"><div id="prov-cont"></div></section>
   <section id="t-resp" class="oculto"><div id="resp-cont"></div></section>
+  <section id="t-reserv" class="oculto"><div id="reserv-cont"></div></section>
 </main>
 <?!= incluir_('ProveedoresUI') ?>
 <?!= incluir_('TransferenciasUI') ?>
 <?!= incluir_('RespuestasUI') ?>
+<?!= incluir_('ReservasUI') ?>
 <script>
   var K = <?= clave ?>, D = null, CAJERA = null;
   try { CAJERA = JSON.parse(localStorage.getItem('ep_cajera') || 'null'); } catch (e) { CAJERA = null; }
@@ -169,17 +171,18 @@
   document.querySelector('.tabs').onclick = function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
-    ['pagos', 'transf', 'pedidos', 'corte', 'prov', 'rfc', 'resp'].forEach(function (t) { $('t-' + t).classList.toggle('oculto', b.dataset.t !== t); });
+    ['pagos', 'transf', 'pedidos', 'corte', 'prov', 'rfc', 'resp', 'reserv'].forEach(function (t) { $('t-' + t).classList.toggle('oculto', b.dataset.t !== t); });
     montarModulo(b.dataset.t);
   };
   // Pestañas compartidas con Administración (se cargan la primera vez que se abren)
   var MONTADOS = {};
   function montarModulo(t) {
-    if (MONTADOS[t]) { if (t === 'transf') EP_TRANSF.recargar(); if (t === 'prov') EP_PROV.recargar(); return; }
+    if (MONTADOS[t]) { if (t === 'transf') EP_TRANSF.recargar(); if (t === 'prov') EP_PROV.recargar(); if (t === 'reserv') EP_RESERVAS.recargar(); return; }
     var o = { K: K, cajera: function () { return cod(); }, salir: function () { salir(); } };
     if (t === 'transf') { o.alGuardar = function () { cargar(); }; EP_TRANSF.montar($('transf-cont'), o); }
     else if (t === 'prov') EP_PROV.montar($('prov-cont'), o);
     else if (t === 'resp') EP_RESP.montar($('resp-cont'), o);
+    else if (t === 'reserv') EP_RESERVAS.montar($('reserv-cont'), o);
     else return;
     MONTADOS[t] = true;
   }

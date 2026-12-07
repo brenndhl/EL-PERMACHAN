@@ -6,6 +6,7 @@ function doGet(e) {
   const salida = (o, titulo) => o.setTitle(titulo + ' — ' + negocio).addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   if (p.ping) { try { registrarUsoApp_(p); } catch (err) { Logger.log(err); } return ContentService.createTextOutput('ok'); }
+  if (p.v === 'web') return jsonWeb_(datosWeb_());
   if (p.v === 'mis') {
     const tm = HtmlService.createTemplateFromFile('MisFacturas');
     tm.disp = /^[a-z0-9]{8,40}$/.test(String(p.d || '')) ? String(p.d) : '';

@@ -96,6 +96,7 @@
   <button class="seg seg-prov" data-s="transf" style="display:none">📲 Transferencias</button>
   <button class="seg seg-prov" data-s="provs" style="display:none">🚚 Proveedores</button>
   <button class="seg seg-prov" data-s="inffac" style="display:none">📈 Informe de facturas</button>
+  <button class="seg" data-s="reserv">📅 Reservas</button>
   <button class="seg" data-s="resp">💬 Respuestas</button>
 </nav>
 <main>
@@ -143,6 +144,7 @@
   </div>
   <div id="if-res"><div class="card vacio">Elige las fechas o un atajo.</div></div>
 </div>
+<div class="seccion" id="s-reserv"><div id="reserv-cont"></div></div>
 <div class="seccion" id="s-resp"><div id="resp-cont"></div></div>
 <div class="seccion" id="s-transf"><div id="transf-cont"></div></div>
 <div class="seccion" id="s-provs"><div id="provs-cont"></div></div>
@@ -156,6 +158,7 @@
 <?!= incluir_('ProveedoresUI') ?>
 <?!= incluir_('TransferenciasUI') ?>
 <?!= incluir_('RespuestasUI') ?>
+<?!= incluir_('ReservasUI') ?>
 <script>
   var K = <?= clave ?>, DUENA = <?= esDuena_(clave) ?>;
   var EST = { estado: 'Pendiente', texto: '' }, DATOS = null, timer = null;
@@ -401,16 +404,17 @@
     Array.prototype.forEach.call(document.querySelectorAll('.seg[data-s]'), function (b) { b.classList.toggle('on', b.dataset.s === s && (!b.dataset.pp || b.dataset.pp === PV)); });
     Array.prototype.forEach.call(document.querySelectorAll('.seccion'), function (d) { d.classList.toggle('on', d.id === 's-' + s); });
     if (s === 'clientes') abrirClientes(); else if (s === 'coment') cargarComent(); else if (s === 'prov') cargarProv();
-    else if (s === 'transf' || s === 'provs' || s === 'resp') montarModulo(s);
+    else if (s === 'transf' || s === 'provs' || s === 'resp' || s === 'reserv') montarModulo(s);
     else if (s === 'inffac' && !$('if-d').value) atajoInforme('mes');
   }
   // Pantallas compartidas con la app de Caja (TransferenciasUI, ProveedoresUI, RespuestasUI)
   var MONTADOS = {};
   function montarModulo(s) {
-    if (MONTADOS[s]) { if (s === 'transf') EP_TRANSF.recargar(); if (s === 'provs') EP_PROV.recargar(); return; }
+    if (MONTADOS[s]) { if (s === 'transf') EP_TRANSF.recargar(); if (s === 'provs') EP_PROV.recargar(); if (s === 'reserv') EP_RESERVAS.recargar(); return; }
     var o = { K: K };
     if (s === 'transf') EP_TRANSF.montar($('transf-cont'), o);
     else if (s === 'provs') EP_PROV.montar($('provs-cont'), o);
+    else if (s === 'reserv') EP_RESERVAS.montar($('reserv-cont'), o);
     else EP_RESP.montar($('resp-cont'), o);
     MONTADOS[s] = true;
   }

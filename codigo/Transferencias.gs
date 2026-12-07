@@ -5,7 +5,7 @@
  ****************************************************************/
 
 const HOJA_TRANSF_ = 'Transferencias';
-const COL_TRANSF = ['ID', 'Fecha pago', 'Monto', 'Nombre de quien paga', 'Registrado por', 'Registrado el'];
+const COL_TRANSF = ['ID', 'Fecha pago', 'Monto', 'Nombre de quien paga', 'Registrado por', 'Registrado el', 'Confirmada', 'Fecha confirmación', 'Clave de rastreo', 'Origen'];
 
 function hojaTransf_() {
   const nueva = !ss_().getSheetByName(HOJA_TRANSF_);
@@ -25,7 +25,14 @@ function transfFila_(r) {
   const f = r['Fecha pago'] instanceof Date ? ymd_(r['Fecha pago']) : String(r['Fecha pago'] || '');
   return { id: String(r['ID']), fecha: f, monto: num_(r['Monto']), nombre: String(r['Nombre de quien paga'] || ''),
     por: String(r['Registrado por'] || ''), registrado: fmtFecha_(r['Registrado el'], true),
-    ts: r['Registrado el'] instanceof Date ? r['Registrado el'].getTime() : 0 };
+    ts: r['Registrado el'] instanceof Date ? r['Registrado el'].getTime() : 0,
+    estado: estadoTransf_(r), clave: String(r['Clave de rastreo'] || '') };
+}
+
+/** 'Confirmada' (apuntada y llegó el correo del banco), 'Sin confirmar' (apuntada, aún sin correo) o 'Sin registrar' (llegó del banco y nadie la apuntó). */
+function estadoTransf_(r) {
+  if (String(r['Confirmada']).toUpperCase() === 'SI') return 'Confirmada';
+  return String(r['Origen']) === 'Banco' ? 'Sin registrar' : 'Sin confirmar';
 }
 
 function transfTodas_() { return leerTabla_(hojaTransf_()).filter(r => r['ID']).map(transfFila_); }
@@ -71,7 +78,9 @@ function transfDatos(k, f) {
     totalHoy: r2_(deHoy.reduce((a, t) => a + t.monto, 0)), nHoy: deHoy.length,
     total: r2_(lista.reduce((a, t) => a + t.monto, 0)), n: lista.length,
     dias: Object.keys(dias).sort().reverse().map(d => dias[d]),
-    lista: lista.slice(0, 400).map(t => ({ id: t.id, fecha: t.fecha, monto: t.monto, nombre: t.nombre, por: t.por, registrado: t.registrado })) };
+    confirmadoHoy: r2_(deHoy.filter(t => t.estado === 'Confirmada').reduce((a, t) => a + t.monto, 0)),
+    sinConfirmarHoy: r2_(deHoy.filter(t => t.estado !== 'Confirmada').reduce((a, t) => a + t.monto, 0)),
+    lista: lista.slice(0, 400).map(t => ({ id: t.id, fecha: t.fecha, monto: t.monto, nombre: t.nombre, por: t.por, registrado: t.registrado, estado: t.estado, clave: t.clave })) };
 }
 
 /** La cajera (o la administradora) apunta un pago por transferencia. t = {monto, fecha:'yyyy-mm-dd', nombre} */
@@ -83,8 +92,11 @@ function transfNueva(k, t, cajera) {
   if (v.error) return { ok: false, error: v.error };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    const sh = hojaTransf_();
+    const ligada = ligarConBanco_(sh, v.monto, v.fecha, quien, v.nombre);   // ya había llegado el correo del banco
+    if (ligada) { actividad_(quien, 'Transferencia', ligada + ' · ' + v.fecha + ' · $' + v.monto.toFixed(2) + ' (confirmada)'); return { ok: true, id: ligada, monto: v.monto, fecha: v.fecha, confirmada: true }; }
     const id = sigId_('SIG_TRANSF', 'T-');
-    agregarFila_(hojaTransf_(), COL_TRANSF, { 'ID': id, 'Fecha pago': fechaMediodia_(v.fecha), 'Monto': v.monto, 'Nombre de quien paga': v.nombre,
+    agregarFila_(sh, COL_TRANSF, { 'Origen': 'Caja', 'ID': id, 'Fecha pago': fechaMediodia_(v.fecha), 'Monto': v.monto, 'Nombre de quien paga': v.nombre,
       'Registrado por': quien, 'Registrado el': new Date() });
     actividad_(quien, 'Transferencia', id + ' · ' + v.fecha + ' · $' + v.monto.toFixed(2) + (v.nombre ? ' · ' + v.nombre : ''));
     return { ok: true, id: id, monto: v.monto, fecha: v.fecha };
@@ -121,4 +133,79 @@ function transfBorrar(k, id) {
     }
     return { ok: false, error: 'No encuentro la transferencia ' + id + '.' };
   } finally { lock.releaseLock(); }
+}
+
+
+/* ===================== Confirmación con el correo de Santander (#21) ===================== */
+
+const ETQ_TRANSF_ = 'Permachan/Transferencia leída';
+const DIAS_CRUCE_ = 1;   // la fecha apuntada y la del banco pueden diferir hasta 1 día
+
+function difDias_(a, b) { return Math.abs(Math.round((fechaMediodia_(a) - fechaMediodia_(b)) / 86400000)); }
+
+/** Busca una transferencia del BANCO sin registrar con ese monto y la liga con lo que acaba de apuntar la cajera. */
+function ligarConBanco_(sh, monto, fecha, quien, nombre) {
+  const v = leerTabla_(sh);
+  for (let i = 0; i < v.length; i++) {
+    const r = v[i];
+    if (r['ID'] && String(r['Origen']) === 'Banco' && String(r['Confirmada']).toUpperCase() !== 'SI' && Math.abs(num_(r['Monto']) - monto) < 0.005 &&
+        r['Fecha pago'] instanceof Date && difDias_(ymd_(r['Fecha pago']), fecha) <= DIAS_CRUCE_) {
+      actualizarFila_(sh, COL_TRANSF, i + 2, { 'Confirmada': 'SI', 'Registrado por': quien, 'Nombre de quien paga': nombre || r['Nombre de quien paga'] });
+      return String(r['ID']);
+    }
+  }
+  return '';
+}
+
+/** Saca monto, fecha, ordenante y clave de rastreo del texto de un correo de Santander. */
+function datosCorreoSantander_(texto, fechaCorreo) {
+  const t = String(texto || '').replace(/\u00a0/g, ' ');
+  const m = /\$\s*([\d.,]+)/.exec(t) || /(?:importe|monto)[^\d]{0,20}([\d.,]+)/i.exec(t);
+  const monto = m ? num_(m[1].replace(/,/g, '')) : 0;
+  const cr = /clave\s+de\s+rastreo[:\s]*([A-Za-z0-9]{8,40})/i.exec(t);
+  const ord = /(?:ordenante|de parte de|enviada? por|remitente|nombre del ordenante)[:\s]*([^\n\r|]{3,80})/i.exec(t);
+  const fm = /(\d{2})[\/-](\d{2})[\/-](\d{4})/.exec(t);
+  const fecha = fm ? fm[3] + '-' + fm[2] + '-' + fm[1] : Utilities.formatDate(fechaCorreo, TZ_MX_, 'yyyy-MM-dd');
+  return { monto: monto, fecha: fecha, nombre: ord ? ord[1].trim() : '', clave: cr ? cr[1] : '' };
+}
+
+/** Activador cada 15–30 min: lee los correos de Santander y confirma (o añade) las transferencias. */
+function confirmarTransferenciasSantander() {
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
+  try {
+    const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
+    const hilos = GmailApp.search('from:santander subject:transferencia -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    const sh = hojaTransf_();
+    hilos.forEach(h => {
+      h.getMessages().forEach(m => {
+        const d = datosCorreoSantander_(m.getPlainBody(), m.getDate());
+        if (!(d.monto > 0)) return;
+        const filas = leerTabla_(sh);
+        if (d.clave && filas.some(r => String(r['Clave de rastreo']) === d.clave)) return;     // ya leído
+        let i = -1;
+        for (let j = 0; j < filas.length; j++) {
+          const r = filas[j];
+          if (r['ID'] && String(r['Origen']) !== 'Banco' && String(r['Confirmada']).toUpperCase() !== 'SI' && Math.abs(num_(r['Monto']) - d.monto) < 0.005 &&
+              r['Fecha pago'] instanceof Date && difDias_(ymd_(r['Fecha pago']), d.fecha) <= DIAS_CRUCE_) { i = j; break; }
+        }
+        const ahora = new Date();
+        if (i >= 0) {
+          actualizarFila_(sh, COL_TRANSF, i + 2, { 'Confirmada': 'SI', 'Fecha confirmación': ahora, 'Clave de rastreo': d.clave });
+          actividad_('Banco', 'Transferencia confirmada', filas[i]['ID'] + ' · $' + d.monto.toFixed(2));
+        } else {
+          const id = sigId_('SIG_TRANSF', 'T-');
+          agregarFila_(sh, COL_TRANSF, { 'ID': id, 'Fecha pago': fechaMediodia_(d.fecha), 'Monto': d.monto, 'Nombre de quien paga': d.nombre, 'Registrado por': 'Banco',
+            'Registrado el': ahora, 'Confirmada': '', 'Fecha confirmación': ahora, 'Clave de rastreo': d.clave, 'Origen': 'Banco' });
+          actividad_('Banco', 'Transferencia sin registrar', id + ' · $' + d.monto.toFixed(2));
+        }
+      });
+      h.addLabel(etq);
+    });
+  } finally { lock.releaseLock(); }
+}
+
+/** Ejecutar una vez: activador cada 15 minutos. */
+function instalarConfirmacionTransferencias() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'confirmarTransferenciasSantander') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('confirmarTransferenciasSantander').timeBased().everyMinutes(15).create();
 }

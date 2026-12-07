@@ -1,0 +1,53 @@
+<!-- Reservas de mesa (#22). Se incluye en Caja.html y PanelAdmin.html con incluir_('ReservasUI')
+     Usa los estilos .epm-* de ProveedoresUI (se incluye antes). -->
+<script>
+window.EP_RESERVAS = (function () {
+  var S = null;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function fb(f) { var p = String(f).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : f; }
+  function q(sel) { return S.cont.querySelector(sel); }
+  function run(fn, args, ok, btn) {
+    var t = btn && btn.textContent; if (btn) { btn.disabled = true; }
+    var r = google.script.run.withSuccessHandler(function (res) {
+      if (btn) btn.disabled = false;
+      if (res && res.cajera === false) { S.salir(); return; }
+      if (!res || res.ok === false) { q('[data-r=lista]').insertAdjacentHTML('afterbegin', '<div class="epm-msg err">' + esc(res && res.error || 'Error') + '</div>'); return; }
+      ok(res);
+    }).withFailureHandler(function (e) { if (btn) btn.disabled = false; q('[data-r=lista]').innerHTML = '<div class="epm-msg err">' + esc(e && e.message || 'Sin conexión') + '</div>'; });
+    r[fn].apply(r, args);
+  }
+  function montar(cont, opts) {
+    S = { cont: cont, K: opts.K, cajera: opts.cajera || function () { return ''; }, salir: opts.salir || function () {}, datos: null };
+    cont.innerHTML = '<div class="epm-card"><b style="font-size:18px">📅 Reservas</b><div class="epm-meta">Reservas hechas desde la web. Confirma o cancela y avisa al cliente por WhatsApp.</div></div><div data-r="lista"><div class="epm-card">Cargando…</div></div>';
+    cont.addEventListener('click', clic);
+    cargar();
+  }
+  function cargar() {
+    run('reservasDatos', [S.K], function (r) { S.datos = r; pintar(); });
+  }
+  function pintar() {
+    var r = S.datos, dias = {};
+    r.lista.forEach(function (x) { (dias[x.fecha] = dias[x.fecha] || []).push(x); });
+    var fs = Object.keys(dias).sort();
+    q('[data-r=lista]').innerHTML = fs.length ? fs.map(function (f) {
+      return '<div class="epm-card"><b>' + (f === r.hoy ? 'Hoy · ' : '') + fb(f) + '</b>' + dias[f].map(function (x) {
+        var i = r.lista.indexOf(x), col = x.estado === 'Confirmada' ? '#1e6b3a' : x.estado === 'Cancelada' ? '#b3261e' : '#8a4b00';
+        var msg = encodeURIComponent('Hola ' + x.nombre + ', ' + (x.estado === 'Cancelada' ? 'no podemos atender tu reserva del ' + fb(x.fecha) + ' a las ' + x.hora + '. ¡Disculpa! Escríbenos para buscar otra hora.' :
+          'tu reserva en El Permachan para el ' + fb(x.fecha) + ' a las ' + x.hora + ' (' + x.personas + ' personas) está confirmada. ¡Te esperamos!'));
+        return '<div style="border-top:1px solid #eee;margin-top:8px;padding-top:8px"><div class="epm-top"><div><b>' + esc(x.hora) + ' · ' + esc(x.nombre) + '</b> · ' + x.personas + ' pers.' +
+          '<div class="epm-meta">📞 <a href="tel:+52' + esc(x.telefono) + '">' + esc(x.telefono) + '</a>' + (x.comentarios ? '<br>📝 ' + esc(x.comentarios) : '') + '</div></div>' +
+          '<span class="epm-chip" style="color:' + col + '">' + esc(x.estado) + '</span></div><div class="epm-acc">' +
+          (x.estado !== 'Confirmada' ? '<button class="epm-btn ok" type="button" data-rv="' + i + '" data-e="Confirmada">✔ Confirmar</button>' : '') +
+          (x.estado !== 'Cancelada' ? '<button class="epm-btn no" type="button" data-rv="' + i + '" data-e="Cancelada">✖ Cancelar</button>' : '') +
+          '<a class="epm-rap" title="Avisar por WhatsApp" href="https://wa.me/52' + esc(x.telefono) + '?text=' + msg + '" target="_blank" rel="noopener">💬</a></div></div>';
+      }).join('') + '</div>';
+    }).join('') : '<div class="epm-card epm-meta" style="text-align:center">No hay reservas próximas.</div>';
+  }
+  function clic(ev) {
+    var b = ev.target.closest ? ev.target.closest('button[data-rv]') : null; if (!b) return;
+    var x = S.datos.lista[Number(b.dataset.rv)];
+    run('reservaEstado', [S.K, x.id, b.dataset.e, S.cajera()], function () { cargar(); }, b);
+  }
+  return { montar: montar, recargar: cargar };
+})();
+</script>

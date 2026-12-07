@@ -1,3 +1,7 @@
+<style>
+  .epm-chip { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; background:#efe6d6; color:#7a5232; white-space:nowrap; }
+  .epm-chip.falta { background:#fff2cc; color:#7a5b00; }
+</style>
 <!-- Pagos por transferencia (#12). Se incluye en Caja.html y PanelAdmin.html con incluir_('TransferenciasUI')
      Usa los estilos .epm-* de ProveedoresUI (se incluye antes). -->
 <script>
@@ -6,6 +10,10 @@ window.EP_TRANSF = (function () {
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function mxn(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function fb(f) { var p = String(f).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : f; }
+  function insignia(e) {
+    return e === 'Confirmada' ? '<span class="epm-chip" style="background:#d9ead3;color:#1e6b3a">✅ Confirmada</span>' :
+      e === 'Sin registrar' ? '<span class="epm-chip" style="background:#cfe2f3;color:#1c4f7a">🆕 Recibida sin registrar</span>' : '<span class="epm-chip falta">⏳ Sin confirmar</span>';
+  }
   function q(sel) { return S.cont.querySelector(sel); }
   function aviso(zona, t, tipo) { if (zona) zona.innerHTML = t ? '<div class="epm-msg ' + (tipo || 'err') + '">' + esc(t) + '</div>' : ''; }
   function run(fn, args, ok, zona, btn) {
@@ -66,14 +74,14 @@ window.EP_TRANSF = (function () {
     var r = S.datos;
     var porDia = {}; r.lista.forEach(function (t) { (porDia[t.fecha] = porDia[t.fecha] || []).push(t); });
     var h = '<div class="epm-card" style="background:#141110;color:#f3ead6"><div style="font-size:14px;color:#cbbfa8">Transferencias de hoy (' + fb(r.hoy) + ')</div>' +
-      '<div style="font-size:30px;font-weight:800">' + mxn(r.totalHoy) + '</div><div style="font-size:14px;color:#cbbfa8">' + r.nHoy + ' pago' + (r.nHoy === 1 ? '' : 's') +
+      '<div style="font-size:30px;font-weight:800">' + mxn(r.totalHoy) + '</div><div style="font-size:14px;color:#cbbfa8">✅ ' + mxn(r.confirmadoHoy) + ' confirmado · ⏳ ' + mxn(r.sinConfirmarHoy) + ' sin confirmar</div><div style="font-size:14px;color:#cbbfa8">' + r.nHoy + ' pago' + (r.nHoy === 1 ? '' : 's') +
       (r.duena ? ' · En el filtro: ' + mxn(r.total) + ' (' + r.n + ')' : ' · Últimos 30 días: ' + mxn(r.total) + ' (' + r.n + ')') + '</div></div>';
     if (!r.lista.length) h += '<div class="epm-card epm-meta" style="text-align:center">Todavía no hay transferencias en estas fechas.</div>';
     r.dias.forEach(function (d) {
       h += '<div class="epm-card"><div class="epm-top"><b>' + (d.fecha === r.hoy ? 'Hoy · ' : '') + fb(d.fecha) + '</b><b>' + mxn(d.total) + '</b></div>' +
         (porDia[d.fecha] || []).map(function (t) {
           var i = r.lista.indexOf(t);
-          return '<div style="border-top:1px solid #eee;padding:8px 0"><div class="epm-top"><div><b>' + mxn(t.monto) + '</b>' + (t.nombre ? ' · ' + esc(t.nombre) : '') +
+          return '<div style="border-top:1px solid #eee;padding:8px 0"><div class="epm-top"><div><b>' + mxn(t.monto) + '</b> ' + insignia(t.estado) + (t.nombre ? ' · ' + esc(t.nombre) : '') +
             '<div class="epm-meta" style="font-size:12px">' + esc(t.id) + ' · ' + esc(t.por) + ' · ' + esc(t.registrado) + '</div></div>' +
             (r.duena ? '<span style="white-space:nowrap"><button class="epm-btn sec" type="button" data-te="' + i + '" style="padding:6px 10px">✏️</button> ' +
               '<button class="epm-btn no" type="button" data-td="' + i + '" style="padding:6px 10px">🗑</button></span>' : '') + '</div><div data-tz="' + i + '"></div></div>';

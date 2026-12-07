@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Restaurante El Permachan — Menú, reservas y facturas</title>
+<meta name="description" content="Restaurante El Permachan: consulta el menú, reserva tu mesa y pide tu factura en línea.">
+<meta property="og:title" content="Restaurante El Permachan"><meta property="og:image" content="https://brenndhl.github.io/EL-PERMACHAN/logo-512.png">
+<link rel="icon" href="../icono-192.png">
+<style>
+  :root { --negro:#141110; --crema:#f3ead6; --madera:#a8774a; --ok:#1e6b3a; --err:#b3261e; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; max-width:100%; overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f5f1ea; color:#1d1a17; font-size:17px; line-height:1.45; }
+  header { background:var(--negro); color:var(--crema); text-align:center; padding:28px 16px 22px; border-bottom:4px solid var(--madera); }
+  header img { width:96px; height:96px; border-radius:50%; box-shadow:0 0 0 3px var(--madera); }
+  header h1 { margin:10px 0 2px; font-size:28px; } header p { margin:0; color:#cbbfa8; }
+  nav { position:sticky; top:0; z-index:5; display:flex; gap:6px; overflow-x:auto; background:#2a2421; padding:8px 10px; }
+  nav a { flex:0 0 auto; color:#cbbfa8; text-decoration:none; font-weight:700; padding:10px 14px; border-radius:9px; min-height:44px; display:flex; align-items:center; }
+  nav a:hover { background:var(--madera); color:#fff; }
+  main { max-width:760px; margin:0 auto; padding:14px; }
+  section { background:#fff; border-radius:14px; padding:16px; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.1); scroll-margin-top:64px; }
+  h2 { margin:0 0 10px; font-size:22px; color:#7a5232; }
+  .dato { margin:6px 0; } .dato b { color:#7a5232; }
+  .cat { font-weight:800; color:#7a5232; margin:16px 0 4px; border-bottom:2px solid #efe6d6; }
+  .plato { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid #f0eadf; }
+  .plato small { display:block; color:#6b625a; } .precio { font-weight:800; white-space:nowrap; }
+  label { display:block; font-weight:700; font-size:14px; color:#6b625a; margin:12px 0 4px; }
+  input, select, textarea { width:100%; padding:12px; font-size:16px; border:1px solid #cfc6b8; border-radius:9px; background:#fff; font-family:inherit; min-height:44px; }
+  .dos { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .btn { display:block; width:100%; margin-top:16px; padding:15px; font-size:18px; font-weight:800; border:0; border-radius:12px; background:var(--negro); color:var(--crema); cursor:pointer; text-align:center; text-decoration:none; min-height:44px; }
+  .btn.verde { background:var(--ok); color:#fff; } .btn:disabled { opacity:.6; }
+  .msg { padding:12px; border-radius:10px; margin-top:12px; } .msg.ok { background:#e5f4ea; color:var(--ok); } .msg.err { background:#fde8e7; color:var(--err); }
+  .trampa { position:absolute; left:-9999px; }
+  footer { text-align:center; color:#6b625a; font-size:14px; padding:6px 14px 28px; }
+  @media (max-width:480px) { .dos { grid-template-columns:1fr; } }
+</style>
+<script type="application/ld+json" id="ld">{"@context":"https://schema.org","@type":"Restaurant","name":"Restaurante El Permachan","image":"https://brenndhl.github.io/EL-PERMACHAN/logo-512.png","url":"https://brenndhl.github.io/EL-PERMACHAN/web/","acceptsReservations":"True","hasMenu":"https://brenndhl.github.io/EL-PERMACHAN/web/#menu"}</script>
+</head>
+<body>
+<header><img src="../logo-256.png" alt="El Permachan"><h1>Restaurante El Permachan</h1><p id="lema">Menú, reservas y facturas</p></header>
+<nav><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
+<main>
+  <section id="info"><h2>Visítanos</h2><div id="datos"><div class="dato">Cargando…</div></div>
+    <a class="btn" id="mapa" href="https://maps.app.goo.gl/r652fGZ1oRGUCBDy8" target="_blank" rel="noopener">📍 Abrir en Google Maps</a></section>
+  <section id="menu"><h2>Menú</h2><div id="platos">Cargando…</div></section>
+  <section id="reservar"><h2>Reservar mesa</h2>
+    <form id="f" novalidate>
+      <label>Nombre</label><input id="nombre" autocomplete="name" maxlength="80">
+      <label>Teléfono / WhatsApp (10 dígitos)</label><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20">
+      <div class="dos"><div><label>Fecha</label><input id="fecha" type="date"></div><div><label>Hora</label><select id="hora"></select></div></div>
+      <label>Personas</label><select id="personas"></select>
+      <label>Comentarios (opcional)</label><textarea id="com" rows="2" maxlength="300" placeholder="Cumpleaños, silla para bebé…"></textarea>
+      <input class="trampa" id="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn verde" id="enviar" type="submit">Reservar</button><div id="res"></div>
+      <p style="font-size:14px;color:#6b625a">Tu reserva queda <b>pendiente</b> hasta que la confirmemos por WhatsApp.</p>
+    </form></section>
+  <section id="factura"><h2>¿Necesitas factura?</h2><p>Pídela en línea con tu RFC y la foto de tu ticket.</p>
+    <a class="btn" href="https://brenndhl.github.io/EL-PERMACHAN/" target="_blank" rel="noopener">🧾 Pide tu factura</a></section>
+</main>
+<footer>© Restaurante El Permachan</footer>
+<script>
+  var EXEC = 'https://script.google.com/macros/s/AKfycbwhM2HebJoKMAueXn66luLed3XVVpFsgMWfH0P0aHFUUmvXursfEnXYI1NbM2L0etX3/exec';
+  function $(i) { return document.getElementById(i); }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function mxn(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MXN'; }
+  var CFG = null;
+  function pintar(d) {
+    CFG = d; var f = d.ficha, h = '';
+    if (f.horario) h += '<div class="dato"><b>🕒 Horario:</b> ' + esc(f.horario) + '</div>';
+    if (f.direccion) h += '<div class="dato"><b>📍 Dirección:</b> ' + esc(f.direccion) + '</div>';
+    if (f.llegar) h += '<div class="dato">' + esc(f.llegar) + '</div>';
+    if (f.telefono) { var n = String(f.telefono).replace(/\D/g, '').slice(-10); h += '<div class="dato"><b>📞 WhatsApp / teléfono:</b> <a href="https://wa.me/52' + n + '">' + esc(f.telefono) + '</a></div>'; }
+    $('datos').innerHTML = h || '<div class="dato">Pronto publicaremos aquí nuestros datos.</div>';
+    var cats = {}; d.menu.forEach(function (p) { (cats[p.categoria] = cats[p.categoria] || []).push(p); });
+    $('platos').innerHTML = Object.keys(cats).length ? Object.keys(cats).map(function (c) {
+      return '<div class="cat">' + esc(c) + '</div>' + cats[c].map(function (p) { return '<div class="plato"><div>' + esc(p.platillo) + (p.descripcion ? '<small>' + esc(p.descripcion) + '</small>' : '') + '</div><div class="precio">' + mxn(p.precio) + '</div></div>'; }).join('');
+    }).join('') : 'Pronto publicaremos el menú.';
+    var r = d.reservas, hs = '', a = r.abre.split(':'), u = r.ultima.split(':'), t = Number(a[0]) * 60 + Number(a[1]), fin = Number(u[0]) * 60 + Number(u[1]);
+    for (; t <= fin; t += 30) { var v = ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2); hs += '<option>' + v + '</option>'; }
+    $('hora').innerHTML = hs;
+    var ps = ''; for (var i = 1; i <= r.maxPersonas; i++) ps += '<option>' + i + '</option>'; $('personas').innerHTML = ps; $('personas').value = '2';
+    $('fecha').min = r.hoy; $('fecha').value = r.hoy;
+    var ld = JSON.parse($('ld').textContent);
+    if (f.direccion) ld.address = f.direccion; if (f.telefono) ld.telephone = f.telefono; if (f.horario) ld.openingHours = f.horario;
+    $('ld').textContent = JSON.stringify(ld);
+  }
+  fetch(EXEC + '?v=web').then(function (r) { return r.json(); }).then(pintar).catch(function () {
+    $('datos').innerHTML = '<div class="dato">No se pudo cargar. Intenta de nuevo en un momento.</div>'; $('platos').textContent = 'No se pudo cargar el menú.';
+  });
+  $('f').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var b = $('enviar'), res = $('res');
+    var d = { nombre: $('nombre').value, telefono: $('tel').value, fecha: $('fecha').value, hora: $('hora').value, personas: $('personas').value, comentarios: $('com').value, web: $('web').value };
+    b.disabled = true; b.textContent = 'Enviando…'; res.innerHTML = '';
+    // text/plain evita la comprobación previa (CORS) de Apps Script
+    fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json(); }).then(function (r) {
+        b.disabled = false; b.textContent = 'Reservar';
+        if (r.ok) { res.innerHTML = '<div class="msg ok">¡Listo! Recibimos tu reserva. Te confirmamos por WhatsApp.</div>'; $('f').reset(); $('fecha').value = CFG.reservas.hoy; $('personas').value = '2'; }
+        else res.innerHTML = '<div class="msg err">' + esc(r.error || 'No se pudo reservar.') + '</div>';
+      }).catch(function () { b.disabled = false; b.textContent = 'Reservar'; res.innerHTML = '<div class="msg err">Sin conexión. Inténtalo de nuevo.</div>'; });
+  });
+</script>
+</body>
+</html>
