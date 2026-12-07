@@ -41,12 +41,12 @@ Instalación:
 
 ## Subir `codigo/` a Apps Script automáticamente
 
-`.github/workflows/apps-script.yml` sube la carpeta `codigo/` a Google Apps Script y actualiza la implementación cada vez que se publica un cambio en `main` (la URL de la app no cambia). Configuración, una sola vez:
+`codigo/Sincronizar.gs` hace que el propio Apps Script se actualice desde este repositorio (rama `main`, carpeta `codigo/`) cada 10 minutos, sin claves ni clasp. Si hay cambios: guarda un respaldo en tu Drive, sube los `.gs` y `.html` (añade o reemplaza; nunca borra otros archivos ni toca `appsscript.json`) y actualiza la implementación de la app web (la URL no cambia). Si falla, te manda un correo (como máximo uno al día) y la app sigue con la versión anterior.
 
-1. En <https://script.google.com/home/usersettings> activa **Google Apps Script API**.
-2. En un ordenador con Node: `npm i -g @google/clasp@2` y `clasp login`. Abre `~/.clasprc.json` y copia todo su contenido.
-3. En Apps Script → Configuración del proyecto copia el **ID de la secuencia de comandos**. En Implementar → Administrar implementaciones copia el **ID de la implementación** de la app web.
-4. En GitHub → Settings → Secrets and variables → Actions crea los secretos `CLASPRC_JSON` (el contenido del paso 2), `SCRIPT_ID` y `DEPLOYMENT_ID`.
-5. En GitHub → Actions → **Apps Script** → Run workflow → acción **traer**. Copia a `codigo/` los archivos del proyecto de Apps Script que aún no están aquí (sin pisar los que ya hay) y marca la carpeta como sincronizada. Hasta entonces las subidas están bloqueadas para no borrar nada.
+Instalación, una sola vez:
+1. Activa **Google Apps Script API** en <https://script.google.com/home/usersettings> (ya hecho).
+2. En Apps Script → Configuración del proyecto, marca **Mostrar el archivo «appsscript.json»**. Ábrelo y añade en `oauthScopes` (si ya hay una lista, añade estas tres y deja las que hay): `https://www.googleapis.com/auth/script.projects`, `https://www.googleapis.com/auth/script.deployments` y `https://www.googleapis.com/auth/script.external_request`. Si el archivo no tiene `oauthScopes`, pégalo aquí en el chat y se completa con todos los permisos que usa la app.
+3. Crea un archivo nuevo `Sincronizar` y pega el contenido de `codigo/Sincronizar.gs`.
+4. Ejecuta `instalarSincronizacion` y autoriza. Hace la primera sincronización y deja el activador.
 
-A partir de ahí, un cambio en `codigo/` publicado en `main` queda en Apps Script en un par de minutos. Si Google caduca el acceso, repite los pasos 2 y 4 (`CLASPRC_JSON`).
+Notas: `Sincronizar.gs` no se actualiza a sí mismo y `Codigo_cambios.gs` (instrucciones para `doGet` en `Código.gs`) tampoco se sube; esos dos se pegan a mano. Apps Script permite unas 200 versiones por proyecto: cada sincronización con cambios usa una.
