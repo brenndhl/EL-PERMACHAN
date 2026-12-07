@@ -1,0 +1,197 @@
+<!-- «¿Qué le respondo?» (#14). Se incluye en Caja.html y PanelAdmin.html con incluir_('RespuestasUI')
+     Usa los estilos .epm-* de ProveedoresUI (se incluye antes). -->
+<style>
+  .rq-bloque { border:1px solid #e5dccb; border-radius:12px; padding:12px; margin-top:10px; background:#fffdf8; }
+  .rq-bloque.estado { border-color:#1e6b3a; background:#f3faf5; } .rq-bloque.ia { border-color:#a8774a; background:#fdf7ee; }
+  .rq-bloque textarea { width:100%; box-sizing:border-box; min-height:120px; margin-top:8px; font-size:16px; padding:10px; border:1px solid #c9bfa8; border-radius:8px; font-family:inherit; }
+  .rq-bot { display:grid; grid-template-columns:2fr 1fr 1fr; gap:6px; margin-top:6px; }
+  .rq-bot button { padding:11px 6px; font-size:14px; font-weight:700; border:0; border-radius:10px; cursor:pointer; font-family:inherit; }
+  .rq-cop { background:#1e6b3a; color:#fff; } .rq-sir, .rq-cam { background:#efe6d6; color:#7a5232; }
+  .rq-espera { margin-top:10px; font-size:14px; color:#6b625a; }
+</style>
+<script>
+window.EP_RESP = (function () {
+  var S = null, N = 0;
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[¿?¡!.,;:()"']/g, ' ').replace(/\s+/g, ' '); }
+  function q(sel) { return S.cont.querySelector(sel); }
+  // Dato de la ficha del restaurante; si falta, la respuesta lo dice con naturalidad.
+  function F(k) { return (S && S.datos && S.datos.ficha && S.datos.ficha[k]) || ''; }
+  function APP() { return (S && S.datos && S.datos.app) || 'https://brenndhl.github.io/EL-PERMACHAN/'; }
+
+  // Respuestas fijas. k = palabras o frases (las frases pesan más que las palabras sueltas).
+  var R = [
+    { t: '📧 Que le manden / reenvíen la factura por correo', k: ['por correo', 'a mi correo', 'al correo', 'envieme', 'enviame', 'envien', 'enviarme', 'mandeme', 'mandame', 'mandemela', 'mandenmela', 'me la manda', 'me la mandan', 'me la envia', 'me la pueden enviar', 'me la puede enviar', 'reenviar', 'reenvien', 'reenvie', 'reenviarme', 'otra vez la factura', 'otro correo', 'a este correo', 'mi correo es', 'mandar de nuevo', 'volver a enviar'],
+      r: function () { return 'Hola, con gusto se la enviamos. ¿Me confirma por favor su RFC, el número del ticket (abajo a la derecha, por ejemplo #1-48349) y el correo donde la quiere recibir? Si ya está emitida se la reenviamos hoy; si aún no, le llega en cuanto la tengamos (normalmente de 1 a 3 días hábiles). También puede descargarla cuando quiera en la app, en «Mis facturas»: ' + APP(); } },
+    { t: '🧾 Quiere una factura (cómo pedirla)', k: ['factura', 'facturar', 'facturacion', 'cfdi', 'como saco', 'como pido', 'quiero factura', 'necesito factura', 'me puede facturar', 'me pueden facturar', 'deducible', 'solicitar factura', 'pedir factura'],
+      r: function () { return 'Hola, con gusto. Puede pedir su factura desde nuestra app (' + APP() + '): escriba su RFC, el número del ticket (abajo a la derecha, por ejemplo #1-48349), la forma de pago y suba una foto del ticket. Le llegará un correo confirmando que la recibimos y la factura tarda normalmente de 1 a 3 días hábiles. ¡Gracias por visitarnos!'; } },
+    { t: '⏳ No le ha llegado / cuánto tarda', k: ['no me llega', 'no me ha llegado', 'no ha llegado', 'no llego', 'cuanto tarda', 'cuanto tiempo', 'cuando me llega', 'cuando llega', 'cuando estara', 'todavia no', 'aun no', 'sigo esperando', 'ya pasaron', 'ya paso una semana', 'no la he recibido', 'no he recibido'],
+      r: function () { return 'Hola, las facturas tardan normalmente de 1 a 3 días hábiles. Cuando está lista le llega un correo «¡Ya está tu factura!» y también la puede descargar en la app, en «Mis facturas». Si ya pasaron más de 3 días hábiles, ¿me confirma su RFC y el número del ticket para revisarlo?'; } },
+    { t: '📥 No encuentra o no puede descargar', k: ['descargar', 'bajar la factura', 'donde veo', 'donde esta mi factura', 'no encuentro', 'el pdf', 'el xml', 'la perdi', 'la borre', 'mis facturas'],
+      r: function () { return 'Hola, en la app (' + APP() + ') entre a «Mis facturas», escriba su RFC, elija su correo y ponga el código de 6 cifras que le enviamos. Ahí verá cada factura con los botones para bajar el PDF y el XML cuando quiera.'; } },
+    { t: '✉️ No le llega el código', k: ['codigo', 'no recibo el codigo', 'no me llega el codigo', 'spam', 'verificacion', 'clave de acceso'],
+      r: function () { return 'Hola, revise por favor la carpeta de spam o promociones de su correo. El código caduca a los 15 minutos y puede pedir otro. Si sigue sin llegar, dígame el correo que usó y lo revisamos.'; } },
+    { t: '📄 Constancia de Situación Fiscal', k: ['constancia', 'situacion fiscal', 'csf', 'cedula fiscal', 'tengo que mandar', 'que documento'],
+      r: function () { return 'Hola, la Constancia de Situación Fiscal solo hace falta la primera vez. Si ya le hemos facturado antes, ya tenemos sus datos. Cada 6 meses le pedimos que la actualice desde la app, en «Mis facturas → Mis datos».'; } },
+    { t: '✏️ Datos equivocados / corregir / cancelar', k: ['me equivoque', 'datos mal', 'esta mal', 'salio mal', 'incorrect', 'corregir', 'cambiar mis datos', 'razon social', 'codigo postal', 'regimen', 'uso cfdi', 'cancelar la factura', 'cancelarla', 'refacturar', 'volver a facturar'],
+      r: function () { return 'Hola, no hay problema. Entre a la app, en «Mis facturas → Mis datos», corrija sus datos y suba su constancia actualizada. Si la factura ya salió con el dato equivocado, dígame el número del ticket y le pedimos a la contadora que la corrija.'; } },
+    { t: '❌ Le rechazaron la solicitud', k: ['rechaz', 'no se pudo', 'no procede', 'no me dejaron', 'por que no me'],
+      r: function () { return 'Hola, en el correo que le enviamos y en la app («Mis facturas») aparece el motivo, por ejemplo ticket de otro mes o RFC que no coincide. Corrija ese dato y vuelva a pedirla. Si necesita ayuda, escríbame el motivo que le aparece.'; } },
+    { t: '🧍 Persona física o moral', k: ['persona fisica', 'persona moral', 'fisica o moral', 'a nombre de mi empresa', 'a nombre de la empresa'],
+      r: function () { return 'Hola, si la factura es a su nombre es persona física (su RFC tiene 13 letras y números). Si es a nombre de una empresa es persona moral (el RFC tiene 12). Al pedirla en la app se comprueba con el RFC.'; } },
+    { t: '🗓️ Ticket de otro mes', k: ['mes pasado', 'otro mes', 'ticket viejo', 'ticket antiguo', 'semana pasada', 'hace un mes', 'del mes anterior', 'de diciembre', 'de noviembre'],
+      r: function () { return 'Hola, escríbame por favor la fecha y el número del ticket y lo reviso con la contadora para decirle si todavía se puede facturar.'; } },
+    { t: '💳 Qué forma de pago pongo en la factura', k: ['forma de pago', 'que pongo en forma de pago', 'pague con tarjeta', 'pague en efectivo', 'pague con transferencia', 'metodo de pago'],
+      r: function () { return 'Hola, al pedir la factura en la app elija la forma con la que pagó (efectivo, tarjeta de débito o de crédito). Si no está seguro, viene en su ticket.'; } },
+    { t: '👥 Factura de un consumo en grupo / dividir la cuenta', k: ['dividir', 'dividir la cuenta', 'cuenta dividida', 'separar la cuenta', 'en partes', 'varias facturas', 'dos facturas', 'grupo', 'entre varios'],
+      r: function () { return 'Hola, cada factura va con un ticket. Si quieren varias facturas, al pagar pidan que se divida la cuenta en varios tickets y cada persona pide la suya en la app con su ticket. Si ya tienen un solo ticket, se puede facturar completo a un solo RFC.'; } },
+    { t: '🕐 Horario', k: ['horario', 'a que hora', 'que hora abren', 'que hora cierran', 'abren', 'cierran', 'estan abiertos', 'abierto hoy', 'domingo', 'sabado', 'dias abren'],
+      r: function () { return F('Horario') ? 'Hola, nuestro horario es: ' + F('Horario') + '. ¡Le esperamos!' : 'Hola, gracias por escribirnos. Déjeme confirmarle el horario exacto y le respondo en un momento.'; } },
+    { t: '📍 Ubicación / cómo llegar', k: ['donde estan', 'donde se encuentran', 'ubicacion', 'direccion', 'como llego', 'como llegar', 'ubicados', 'mapa', 'estacionamiento'],
+      r: function () { return F('Dirección') ? 'Hola, estamos en ' + F('Dirección') + '.' + (F('Cómo llegar / estacionamiento') ? ' ' + F('Cómo llegar / estacionamiento') : '') + ' ¡Le esperamos!' : 'Hola, gracias por escribirnos. En un momento le paso la ubicación exacta.'; } },
+    { t: '📅 Reservaciones', k: ['reservar', 'reservacion', 'reserva', 'apartar mesa', 'mesa para', 'personas para'],
+      r: function () { return F('Reservaciones') ? 'Hola, con gusto. ' + F('Reservaciones') + (F('Teléfono / WhatsApp') ? ' Puede reservar al ' + F('Teléfono / WhatsApp') + '.' : '') : 'Hola, con gusto. ¿Para cuántas personas, qué día y a qué hora? Se lo confirmo en un momento.'; } },
+    { t: '🍽️ Menú y precios', k: ['menu', 'carta', 'precio', 'precios', 'cuanto cuesta', 'que tienen', 'que venden', 'platillos', 'desayunos', 'comida corrida'],
+      r: function () { return F('Menú y precios') ? 'Hola, aquí tiene nuestro menú: ' + F('Menú y precios') + '. Si tiene alguna duda de algún platillo, con gusto le ayudo.' : 'Hola, con gusto. En un momento le comparto el menú con los precios.'; } },
+    { t: '🎉 Eventos y grupos', k: ['evento', 'eventos', 'fiesta', 'cumpleanos', 'cumpleaños', 'reunion', 'grupo grande', 'banquete', 'cotizar', 'cotizacion', 'paquete'],
+      r: function () { return F('Eventos y grupos') ? 'Hola, ¡qué gusto! ' + F('Eventos y grupos') + ' ¿Para qué fecha y cuántas personas sería?' : 'Hola, ¡qué gusto! ¿Para qué fecha y cuántas personas sería? Lo reviso y le paso la información en un momento.'; } },
+    { t: '💵 Cómo se puede pagar (tarjeta, transferencia…)', k: ['aceptan tarjeta', 'puedo pagar con', 'pagar con tarjeta', 'aceptan transferencia', 'datos para transferir', 'cuenta para transferir', 'clabe', 'aceptan efectivo', 'terminal'],
+      r: function () { return 'Hola, puede pagar con ' + (F('Formas de pago') || 'efectivo, tarjeta de débito y de crédito') + (F('Formas de pago') && /\.$/.test(F('Formas de pago')) ? '' : '.') + ' Si necesita factura, la pide después en la app con su ticket.'; } },
+    { t: '🙏 Propinas', k: ['propina', 'propinas', 'servicio incluido'],
+      r: function () { return F('Propinas') ? 'Hola, ' + F('Propinas').charAt(0).toLowerCase() + F('Propinas').slice(1) : 'Hola, la propina es voluntaria. Déjeme confirmarle si se puede agregar con tarjeta.'; } },
+    { t: '🧥 Objetos olvidados', k: ['olvide', 'se me olvido', 'deje mi', 'perdi mi', 'objeto', 'cartera', 'celular', 'llaves', 'lentes', 'chamarra', 'sueter'],
+      r: function () { return 'Hola, lo revisamos ahora mismo. ¿Qué olvidó, qué día vino y más o menos a qué hora? En cuanto lo encontremos le avisamos para que pase por él.'; } },
+    { t: '😟 Queja o mala experiencia', k: ['queja', 'mal servicio', 'pesimo', 'muy mal', 'molesto', 'molesta', 'inaceptable', 'tardaron mucho', 'me cobraron mal', 'cobro mal', 'frio', 'no me gusto', 'reclamo'],
+      r: function () { return 'Hola, lamentamos mucho lo que pasó y gracias por decírnoslo. ¿Me cuenta un poco más (día, hora y qué ocurrió) y, si lo tiene, el número del ticket? Lo revisamos con el equipo y le damos una solución.'; } },
+    { t: '🙌 Agradecimiento / felicitación', k: ['gracias', 'muy rico', 'delicioso', 'excelente', 'felicidades', 'me encanto', 'buen servicio'],
+      r: function () { return '¡Muchas gracias por sus palabras! Nos alegra mucho que lo haya disfrutado. ¡Le esperamos pronto en El Permachan!'; } },
+    { t: '🔎 Otra cosa', k: [],
+      r: function () { return 'Hola, gracias por escribirnos. Déjeme revisarlo y le respondo en cuanto tenga la información.'; } }
+  ];
+
+  function puntuar(m) {
+    var mm = ' ' + norm(m) + ' ';
+    return R.map(function (x, i) {
+      var p = 0;
+      x.k.forEach(function (k) {
+        var kk = norm(k), pal = kk.split(' ').length;
+        if (mm.indexOf(' ' + kk) >= 0) p += pal > 1 ? 2 * pal + 1 : (kk.length > 6 ? 2 : 1);   // desde el inicio de una palabra: «rechaz» vale para «rechazaron»
+      });
+      return { i: i, p: p };
+    }).filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; });
+  }
+  // Respuestas guardadas parecidas (palabras en común)
+  function parecidas(m) {
+    var pal = function (s) { return norm(s).split(' ').filter(function (w) { return w.length > 3; }); };
+    var a = pal(m); if (a.length < 2) return [];
+    return ((S.datos && S.datos.aprendidas) || []).map(function (x) {
+      var b = pal(x.m), comun = a.filter(function (w) { return b.indexOf(w) >= 0; }).length;
+      return { x: x, s: comun / Math.max(a.length, b.length, 1) };
+    }).filter(function (o) { return o.s >= 0.5; }).sort(function (p1, p2) { return p2.s - p1.s; }).slice(0, 1).map(function (o) { return o.x; });
+  }
+
+  function bloque(titulo, texto, fuente, clase) {
+    var id = 'rq' + (++N);
+    return '<div class="rq-bloque ' + (clase || '') + '" data-fuente="' + esc(fuente) + '"><b>' + esc(titulo) + '</b><textarea id="' + id + '" data-orig="' + esc(texto) + '">' + esc(texto) + '</textarea>' +
+      '<div class="rq-bot"><button type="button" class="rq-cop" data-rq="cop" data-id="' + id + '">📋 Copiar</button>' +
+      '<button type="button" class="rq-sir" data-rq="sir" data-id="' + id + '">👍 Sirvió</button><button type="button" class="rq-cam" data-rq="cam" data-id="' + id + '">✏️ La cambié</button></div><div data-rqr="' + id + '"></div></div>';
+  }
+
+  function montar(cont, opts) {
+    S = { cont: cont, K: opts.K, cajera: opts.cajera || function () { return ''; }, datos: null, msg: '', pedido: 0 };
+    cont.innerHTML = '<div class="epm-card"><b style="font-size:18px">💬 ¿Qué le respondo al cliente?</b>' +
+      '<div class="epm-meta">Pega o escribe lo que te dijo el cliente y toca <b>«¿Qué le respondo?»</b>. Si trae su RFC o el número del ticket, te digo cómo va su factura. La respuesta la puedes cambiar y con <b>Copiar</b> la pegas en WhatsApp.</div>' +
+      '<textarea class="epm-in" data-rq="msg" style="min-height:90px;margin-top:10px" placeholder="Ej.: Hola, ¿me puede enviar la factura por correo? Mi RFC es XAXX010101000, ticket 48349"></textarea>' +
+      '<button type="button" class="epm-btn" data-rq="ir" style="width:100%;padding:14px;margin-top:10px;font-size:16px">💡 ¿Qué le respondo?</button>' +
+      '<div data-rq="res"></div>' +
+      '<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">📚 Ver todas las respuestas</summary><div data-rq="todas"></div></details>' +
+      '<div data-rq="ficha"></div></div>';
+    cont.addEventListener('click', clic);
+    q('[data-rq=todas]').innerHTML = R.map(function (x) { return bloque(x.t, x.r(), x.t); }).join('');
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || r.ok === false) return;
+      S.datos = r;
+      q('[data-rq=todas]').innerHTML = R.map(function (x) { return bloque(x.t, x.r(), x.t); }).join('');
+      if (r.duena) pintarFicha();
+    }).respuestasDatos(S.K);
+  }
+
+  function sugerir() {
+    var m = q('[data-rq=msg]').value, res = q('[data-rq=res]');
+    if (norm(m).trim().length < 3) { res.innerHTML = '<p class="epm-meta" style="color:#b3261e">Escribe o pega primero lo que te dijo el cliente.</p>'; return; }
+    S.msg = m;
+    var pts = puntuar(m); if (!pts.length) pts = [{ i: R.length - 1 }];
+    var ap = parecidas(m);
+    var h = '<div data-rq="srv"><div class="rq-espera">⏳ Buscando su solicitud' + (S.datos && S.datos.ia ? ' y preparando una respuesta con IA' : '') + '…</div></div>' +
+      (ap.length ? bloque('📒 Respuesta guardada para un mensaje parecido', ap[0].r, 'Guardada') : '') +
+      '<p class="epm-meta" style="margin:12px 0 0">Te sugiero esta respuesta:</p>' + bloque(R[pts[0].i].t, R[pts[0].i].r(), R[pts[0].i].t) +
+      (pts.length > 1 ? '<p class="epm-meta" style="margin:12px 0 0">También podría ser:</p>' + pts.slice(1, 3).map(function (x) { return bloque(R[x.i].t, R[x.i].r(), R[x.i].t); }).join('') : '');
+    res.innerHTML = h;
+    var mio = ++S.pedido, hecho = false;
+    var srv = function () { return S.pedido === mio ? q('[data-rq=srv]') : null; };
+    var limite = setTimeout(function () {
+      if (hecho || !srv()) return;
+      srv().innerHTML = '<div class="rq-espera">La respuesta automática está tardando: usa la de abajo. Si llega, aparecerá aquí.</div>';
+    }, 10000);
+    google.script.run.withSuccessHandler(function (r) {
+      hecho = true; clearTimeout(limite);
+      var z = srv(); if (!z) return;
+      if (!r || r.ok === false) { z.innerHTML = r && r.error ? '<div class="epm-msg err">' + esc(r.error) + '</div>' : ''; return; }
+      var hh = '';
+      if (r.estado) hh += bloque(r.encontrado ? '📋 Con el estado real de su solicitud' : '📋 No encontré su solicitud', r.estado, 'Estado', 'estado') +
+        (r.estadoResumen ? '<div class="epm-meta" style="white-space:pre-wrap;font-size:12px;margin-top:4px">' + esc(r.estadoResumen) + '</div>' : '');
+      if (r.ia && r.ia.principal) hh += bloque('✨ Respuesta sugerida (IA)', r.ia.principal, 'IA', 'ia') + (r.ia.alternativa ? bloque('✨ Otra forma de decirlo (IA)', r.ia.alternativa, 'IA', 'ia') : '');
+      if (r.iaError) hh += '<div class="epm-meta" style="font-size:12px">La IA no respondió (' + esc(r.iaError) + '). Usa la respuesta de abajo.</div>';
+      z.innerHTML = hh;
+    }).withFailureHandler(function () { hecho = true; clearTimeout(limite); var z = srv(); if (z) z.innerHTML = ''; }).responderCliente(S.K, m);
+  }
+
+  function pintarFicha() {
+    var r = S.datos;
+    q('[data-rq=ficha]').innerHTML = '<details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">📇 Ficha del restaurante (datos que usan las respuestas)</summary>' +
+      '<div class="epm-meta" style="margin-top:6px">Lo que rellenes aquí sale en las respuestas de horario, ubicación, reservaciones, menú, eventos… Si un dato está vacío, la respuesta dice que se confirma en un momento. ' +
+      'IA: <b>' + (r.ia ? 'activada (' + esc(r.modelo) + ')' : 'desactivada') + '</b>' + (r.ia ? '' : ' — para activarla, en Apps Script: Configuración del proyecto → Propiedades del script → ANTHROPIC_API_KEY.') + '</div>' +
+      r.filas.map(function (f, i) {
+        return '<label class="epm-lab">' + esc(f[0]) + ' <span style="font-weight:400">' + esc(f[2]) + '</span></label><textarea class="epm-in" data-fi="' + i + '" style="min-height:44px">' + esc(f[1]) + '</textarea>';
+      }).join('') +
+      '<button type="button" class="epm-btn ok" data-rq="fok" style="margin-top:10px">💾 Guardar ficha</button><div data-rq="fres"></div></details>';
+  }
+
+  function guardarValoracion(b, valoracion) {
+    var t = document.getElementById(b.dataset.id), z = q('[data-rqr="' + b.dataset.id + '"]');
+    var caja = b.closest('.rq-bloque');
+    if (valoracion === 'Cambiada' && t.value.trim() === t.dataset.orig.trim()) { z.innerHTML = '<div class="epm-meta">Primero cambia el texto de arriba y luego pulsa «La cambié».</div>'; return; }
+    if (!S.msg) { z.innerHTML = '<div class="epm-meta">Falta el mensaje del cliente.</div>'; return; }
+    b.disabled = true;
+    google.script.run.withSuccessHandler(function (r) {
+      z.innerHTML = r && r.ok ? '<div class="epm-meta" style="color:#1e6b3a">✔ Guardada: la usaremos como ejemplo la próxima vez.</div>' : '<div class="epm-meta" style="color:#b3261e">' + esc(r && r.error) + '</div>';
+      if (r && r.ok && S.datos) S.datos.aprendidas.unshift({ m: S.msg, r: t.value, v: valoracion });
+    }).withFailureHandler(function () { b.disabled = false; z.innerHTML = '<div class="epm-meta" style="color:#b3261e">No se pudo guardar.</div>'; })
+      .respuestasGuardar(S.K, { mensaje: S.msg, sugerida: t.dataset.orig, final: t.value, fuente: caja ? caja.dataset.fuente : '', valoracion: valoracion, cajera: S.cajera() });
+  }
+
+  function clic(ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-rq]') : null; if (!b || b.tagName !== 'BUTTON') return;
+    var a = b.dataset.rq;
+    if (a === 'ir') return sugerir();
+    if (a === 'cop') {
+      var t = document.getElementById(b.dataset.id); t.select();
+      var ok = function () { b.textContent = '✔ Copiado'; setTimeout(function () { b.textContent = '📋 Copiar'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, function () { document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); }
+      return;
+    }
+    if (a === 'sir') return guardarValoracion(b, 'Sirvió');
+    if (a === 'cam') return guardarValoracion(b, 'Cambiada');
+    if (a === 'fok') {
+      var v = {}; S.datos.filas.forEach(function (f, i) { v[f[0]] = q('[data-fi="' + i + '"]').value; });
+      b.disabled = true;
+      google.script.run.withSuccessHandler(function (r) {
+        b.disabled = false;
+        q('[data-rq=fres]').innerHTML = r && r.ok ? '<div class="epm-msg ok">Ficha guardada.</div>' : '<div class="epm-msg err">' + esc(r && r.error) + '</div>';
+        if (r && r.ok) { S.datos.ficha = r.ficha; S.datos.filas.forEach(function (f, i) { f[1] = q('[data-fi="' + i + '"]').value; }); q('[data-rq=todas]').innerHTML = R.map(function (x) { return bloque(x.t, x.r(), x.t); }).join(''); }
+      }).withFailureHandler(function (e) { b.disabled = false; q('[data-rq=fres]').innerHTML = '<div class="epm-msg err">' + esc(e && e.message) + '</div>'; }).respuestasFichaGuardar(S.K, v);
+    }
+  }
+  return { montar: montar, _puntuar: function (m) { return puntuar(m).map(function (x) { return R[x.i].t; }); } };
+})();
+</script>

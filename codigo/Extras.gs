@@ -380,14 +380,23 @@ function cajaDatos(k) {
   const pedidos = leerTabla_(hojaPedidos_()).filter(r => r['ID']).reverse().slice(0, 300).map(r => ({
     id: r['ID'], por: r['Solicitado por'], fecha: fmtFecha_(r['Fecha'], true), proveedor: r['Proveedor'], producto: r['Producto'], cantidad: r['Cantidad'],
     notas: r['Notas'], estado: r['Estado'], pedido: fmtFecha_(r['Fecha pedido'], true), recibido: fmtFecha_(r['Fecha recibido'], true), recibidoPor: r['Recibido por'] || '' }));
-  const proveedores = {};
-  leerTabla_(hojaPagoProv_()).forEach(r => { if (r['Proveedor']) proveedores[r['Proveedor']] = r['Correo proveedor'] || proveedores[r['Proveedor']] || ''; });
-  leerTabla_(hojaPedidos_()).forEach(r => { if (r['Proveedor'] && proveedores[r['Proveedor']] === undefined) proveedores[r['Proveedor']] = ''; });
+  // Proveedores: primero la lista de la pestaña Proveedores (nombre bien escrito + correo), luego los que solo salen en pagos/pedidos.
+  const proveedores = {}, nombres = {};
+  const anadir = (nombre, correo, pisar) => {
+    const c = claveNombre_(nombre); if (!c) return;
+    if (!nombres[c]) { nombres[c] = String(nombre).trim(); proveedores[nombres[c]] = ''; }
+    if (correo && (pisar || !proveedores[nombres[c]])) proveedores[nombres[c]] = String(correo);
+  };
+  try { proveedoresLista_().forEach(p => anadir(p.nombre, p.correo, true)); } catch (err) { Logger.log(err); }
+  leerTabla_(hojaPagoProv_()).forEach(r => anadir(r['Proveedor'], r['Correo proveedor'], false));
+  leerTabla_(hojaPedidos_()).forEach(r => anadir(r['Proveedor'], '', false));
+  let transf = {};
+  try { transf = transfPorDia_(); } catch (err) { Logger.log(err); }
   let cortes = { lista: [], mes: null };
   try { cortes = cortesDatos_(); } catch (err) { Logger.log(err); }
   const corteHoy = (cortes.lista || []).some(c => c.fecha === ymd_(new Date()));
   return { ok: true, duena: esDuena_(k), pagos: pagos, pedidos: pedidos, cortes: cortes, corteHoy: corteHoy, horaCorte: HORA_AVISO_CORTE_, hoy: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-    proveedores: Object.keys(proveedores).sort().map(p => [p, proveedores[p]]) };
+    hoyMx: hoyMx_(), transfPorDia: transf, proveedores: Object.keys(proveedores).sort((a, b) => a.localeCompare(b, 'es')).map(p => [p, proveedores[p]]) };
 }
 
 /** La cajera pide un pago a proveedor. p = {proveedor, correo, concepto, importe, limite:'yyyy-mm-dd', adjunto:{base64,tipo}} */
@@ -396,7 +405,7 @@ function cajaNuevoPago(k, p) {
   p = p || {};
   const quien = quienCaja_(k, p.cajera);
   if (!quien) return { ok: false, cajera: false, error: 'Escribe tu código de cajera.' };
-  const prov = String(p.proveedor || '').trim().slice(0, 100), imp = Number(String(p.importe || '').replace(/[^\d.]/g, ''));
+  const prov = nombreProveedor_(String(p.proveedor || '').trim().slice(0, 100)), imp = num_(p.importe);
   if (prov.length < 2) return { ok: false, error: 'Escribe el proveedor.' };
   if (!(imp > 0)) return { ok: false, error: 'Escribe el importe.' };
   if (p.correo && !emailValido_(p.correo)) return { ok: false, error: 'El correo del proveedor no es válido.' };
@@ -429,7 +438,9 @@ function cajaNuevoPedido(k, items, cajera, estado) {
   try {
     const sh = hojaPedidos_(), ahora = new Date();
     const est = ['Pedido', 'Recibido'].indexOf(estado) >= 0 && esDuena_(k) ? estado : 'Pendiente';
-    items.forEach(it => agregarFila_(sh, COL_PEDIDOS, { 'ID': sigId_('SIG_PEDIDO', 'D-'), 'Fecha': ahora, 'Proveedor': String(it.proveedor || '').trim().slice(0, 100),
+    const provs = {};
+    items.forEach(it => { const n = String(it.proveedor || '').trim().slice(0, 100); if (n && !(n in provs)) provs[n] = nombreProveedor_(n); });
+    items.forEach(it => agregarFila_(sh, COL_PEDIDOS, { 'ID': sigId_('SIG_PEDIDO', 'D-'), 'Fecha': ahora, 'Proveedor': provs[String(it.proveedor || '').trim().slice(0, 100)] || '',
       'Producto': String(it.producto).trim().slice(0, 150), 'Cantidad': String(it.cantidad || '').trim().slice(0, 40), 'Notas': String(it.notas || '').trim().slice(0, 200),
       'Solicitado por': quien, 'Estado': est, 'Fecha pedido': est !== 'Pendiente' ? ahora : '', 'Fecha recibido': est === 'Recibido' ? ahora : '', 'Recibido por': est === 'Recibido' ? quien : '' }));
     actividad_(quien, 'Pedido', items.length + ' productos: ' + items.map(it => it.producto).join(', ').slice(0, 200));
