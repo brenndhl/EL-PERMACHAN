@@ -104,6 +104,7 @@
   <div class="tabs" id="cli-tabs"></div>
   <div id="qc-fila" style="display:flex;gap:8px;margin-bottom:10px"><input type="search" id="qc" placeholder="Buscar cliente por nombre, RFC o correo…" style="margin:0">
     <button class="x-ok" id="b-nuevo-cli" style="border:0;border-radius:10px;padding:0 14px;font-weight:700;white-space:nowrap">＋ Nuevo</button></div>
+  <div class="acc" style="margin:0 0 10px"><button class="x-re" id="ver-clientes">👀 Ver la app de clientes</button></div>
   <div class="meta" style="margin-bottom:8px">Si el cliente ya ha facturado con nosotros <b>no hace falta pedirle la constancia</b>: solo a clientes nuevos (así no se llena el Drive). Cada 6 meses se le recuerda que la actualice desde su área.</div>
   <div id="cli-form"></div>
   <div id="cli-lista"><div class="card">Cargando…</div></div>
@@ -566,6 +567,7 @@
     [['pagos', np], ['pedidos', nd]].forEach(function (x) { var nb = $('nb-' + x[0]); nb.style.display = x[1] ? '' : 'none'; nb.textContent = x[1]; });
   }
   var VISTA_PREV = '';
+  $('ver-clientes').onclick = function () { run('panelUrlClientes', [K], function (r) { window.open(r.url, '_blank'); }, $('cli-form')); };
   $('ver-caja').onclick = function () { run('panelUrlCaja', [K], function (r) { window.open(r.url, '_blank'); }, $('nv-form')); };
   function seccion_marca() { Array.prototype.forEach.call(document.querySelectorAll('.seg[data-pp]'), function (b) { b.classList.toggle('on', b.dataset.pp === PV); }); }
   function pintarProv() {
