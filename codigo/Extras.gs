@@ -901,6 +901,12 @@ function panelUrlCaja(k) {
   return { ok: true, url: urlWeb_() + '?k=' + encodeURIComponent(k) + '&v=caja' };
 }
 
+/** Enlace para que la administradora vea la app de clientes tal como la ve un cliente. */
+function panelUrlClientes(k) {
+  if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
+  return { ok: true, url: String(cfg_().URL_APP || 'https://brenndhl.github.io/EL-PERMACHAN/') + '?app=cliente' };
+}
+
 /* ============================ CAJA: CONSULTAR RFC ============================ */
 
 /** La cajera consulta si un RFC es de persona física o moral y si ya es cliente. */
