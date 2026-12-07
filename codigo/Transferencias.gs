@@ -157,7 +157,9 @@ function ligarConBanco_(sh, monto, fecha, quien, nombre) {
   return '';
 }
 
-/** Saca monto, fecha, ordenante y clave de rastreo del texto de un correo de Santander. */
+/** Saca monto, fecha, ordenante y clave de rastreo del texto de un correo de Santander.
+ *  Correo real (asunto «Has recibido un depósito a tu cuenta», de notificacion@operaciones.santander.com.mx):
+ *  «recibiste vía SPEI un abono por $920.00 MXN … Fecha: 30/11/2026 … Clave de rastreo: MBAN01… Concepto de pago: …» */
 function datosCorreoSantander_(texto, fechaCorreo) {
   const t = String(texto || '').replace(/\u00a0/g, ' ');
   const m = /\$\s*([\d.,]+)/.exec(t) || /(?:importe|monto)[^\d]{0,20}([\d.,]+)/i.exec(t);
@@ -166,7 +168,8 @@ function datosCorreoSantander_(texto, fechaCorreo) {
   const ord = /(?:ordenante|de parte de|enviada? por|remitente|nombre del ordenante)[:\s]*([^\n\r|]{3,80})/i.exec(t);
   const fm = /(\d{2})[\/-](\d{2})[\/-](\d{4})/.exec(t);
   const fecha = fm ? fm[3] + '-' + fm[2] + '-' + fm[1] : Utilities.formatDate(fechaCorreo, TZ_MX_, 'yyyy-MM-dd');
-  return { monto: monto, fecha: fecha, nombre: ord ? ord[1].trim() : '', clave: cr ? cr[1] : '' };
+  const conc = /concepto(?:\s+de\s+pago)?[:\s]*([^\n\r|]{2,80})/i.exec(t);
+  return { monto: monto, fecha: fecha, nombre: ord ? ord[1].trim() : (conc ? 'Concepto: ' + conc[1].trim() : ''), clave: cr ? cr[1] : '' };
 }
 
 /** Activador cada 15–30 min: lee los correos de Santander y confirma (o añade) las transferencias. */
@@ -174,7 +177,7 @@ function confirmarTransferenciasSantander() {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
-    const hilos = GmailApp.search('from:santander subject:transferencia -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    const hilos = GmailApp.search('from:santander subject:("recibido un depósito" OR "recibiste" OR "has recibido") -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
     const sh = hojaTransf_();
     hilos.forEach(h => {
       h.getMessages().forEach(m => {
