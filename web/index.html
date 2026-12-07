@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Restaurante El Permachan — Menú, reservas y facturas</title>
-<meta name="description" content="Restaurante El Permachan: consulta el menú, reserva tu mesa y pide tu factura en línea.">
+<meta name="description" content="Restaurante familiar desde 1992 en San José de Lagunillas, Dolores Hidalgo. Mariscos, el famoso Permachan y más. Consulta el menú, reserva tu mesa y pide tu factura.">
 <meta property="og:title" content="Restaurante El Permachan"><meta property="og:image" content="https://brenndhl.github.io/EL-PERMACHAN/logo-512.png">
 <link rel="icon" href="../icono-192.png">
 <style>
@@ -40,25 +40,46 @@
   .fotos img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .2s; }
   .fotos a:hover img { transform:scale(1.03); }
   .nota { font-size:14px; color:#6b625a; }
+  .hero { width:100%; border-radius:12px; display:block; margin:4px 0 12px; }
+  .estrella { display:flex; gap:14px; align-items:center; background:#fbf4e8; border-radius:12px; padding:12px; margin-top:14px; }
+  .estrella img { width:120px; height:110px; object-fit:cover; border-radius:10px; flex:0 0 auto; }
+  .estrella h3 { margin:0 0 4px; font-size:18px; color:#7a5232; } .estrella p { margin:0; font-size:15px; }
+  .resenas { display:grid; gap:10px; }
+  .resena { background:#fbf4e8; border-left:4px solid var(--madera); border-radius:10px; padding:10px 12px; margin:0; }
+  .resena p { margin:0 0 4px; font-style:italic; } .resena footer { padding:0; text-align:left; font-size:13px; }
+  .nota-google { font-size:18px; font-weight:800; color:#7a5232; margin:0 0 10px; }
+  @media (max-width:400px) { .estrella { flex-direction:column; align-items:flex-start; } .estrella img { width:100%; height:180px; } }
   @media (min-width:640px) { .fotos { grid-template-columns:repeat(4,1fr); } }
   @media (max-width:480px) { .dos { grid-template-columns:1fr; } }
 </style>
-<script type="application/ld+json" id="ld">{"@context":"https://schema.org","@type":"Restaurant","name":"Restaurante El Permachan","image":"https://brenndhl.github.io/EL-PERMACHAN/logo-512.png","url":"https://brenndhl.github.io/EL-PERMACHAN/web/","servesCuisine":"Mariscos","priceRange":"$$","acceptsReservations":"True","hasMenu":"https://brenndhl.github.io/EL-PERMACHAN/web/#menu"}</script>
+<script type="application/ld+json" id="ld">{"@context":"https://schema.org","@type":"Restaurant","name":"Restaurante El Permachan","image":"https://brenndhl.github.io/EL-PERMACHAN/logo-512.png","url":"https://brenndhl.github.io/EL-PERMACHAN/web/","foundingDate":"1992","servesCuisine":"Mariscos","priceRange":"$$","acceptsReservations":"True","hasMenu":"https://brenndhl.github.io/EL-PERMACHAN/web/#menu"}</script>
 </head>
 <body>
 <header><img src="../logo-256.png" alt="El Permachan"><h1>Restaurante El Permachan</h1><p id="lema">Mariscos y más · Dolores Hidalgo, Gto.</p></header>
-<nav><a href="#acerca">👋 Nosotros</a><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#fotos">📸 Fotos</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
+<nav><a href="#acerca">👋 Nosotros</a><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#fotos">📸 Fotos</a><a href="#opiniones">⭐ Opiniones</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
 <main>
-  <section id="acerca"><h2>Bienvenidos a El Permachan</h2>
-    <p id="acerca-txt">En El Permachan cocinamos mariscos, pollo, cortes, pastas y hamburguesas para disfrutar en familia, sobre la carretera México 110 en Dolores Hidalgo. Ven a comer con nosotros, pide para llevar o reserva tu mesa.</p>
-    <div class="chips"><span>🍤 Mariscos y cócteles</span><span>🍗 Pollo y cortes</span><span>🍝 Pastas</span><span>🍔 Hamburguesas</span><span>🧒 Menú infantil</span><span>👨‍👩‍👧 Ambiente familiar</span><span>🥡 Para llevar</span></div>
+  <section id="acerca"><h2>Nuestra historia</h2>
+    <img class="hero" src="fotos/portada.jpg" alt="Platillos de El Permachan: cóctel, caldo de camarón, camarones a la diabla y más">
+    <p id="acerca-txt">El Permachan es una empresa familiar fundada en 1992 por Gabino Calzada y Susana Cabrera en el rancho San José de Lagunillas, en Dolores Hidalgo, Guanajuato. Más de 30 años después seguimos cocinando con el mismo cariño: mariscos, cócteles, caldos, pollo, cortes, pastas y hamburguesas para disfrutar en familia.</p>
+    <div class="estrella"><img src="fotos/permachan.jpg" alt="Pollo Permachan: milanesa bañada en salsa de tomate y gratinada de queso" loading="lazy">
+      <div><h3>⭐ Nuestro platillo estrella: el Permachan</h3><p>Milanesa bañada en salsa de tomate y gratinada de queso. Pídelo de pollo o de res, y pruébalo también en filete, camarones, hamburguesa o torta. Para los peques, el Permachansito.</p></div></div>
+    <div class="chips"><span>🍤 Mariscos y cócteles</span><span>🍲 Caldos</span><span>🍗 Pollo y res</span><span>🥩 Cortes</span><span>🍝 Pastas</span><span>🍔 Hamburguesas y tortas</span><span>🧒 Menú infantil</span><span>👨‍👩‍👧 Ambiente familiar</span><span>🥡 Para llevar</span></div>
     <div id="extra"></div></section>
   <section id="info"><h2>Visítanos</h2><div id="datos"><div class="dato">Cargando…</div></div>
     <a class="btn" id="mapa" href="https://maps.app.goo.gl/r652fGZ1oRGUCBDy8" target="_blank" rel="noopener">📍 Abrir en Google Maps</a></section>
   <section id="menu"><h2>Menú</h2><div id="platos">Cargando…</div></section>
   <section id="fotos"><h2>Nuestro menú en fotos</h2>
     <div class="fotos" id="galeria"></div>
-    <p class="nota">Toca una foto para verla en grande. Los precios pueden cambiar; los vigentes están en el menú de arriba.</p></section>
+    <p class="nota">Toca una página para verla en grande. Nuestros precios ya incluyen IVA.</p></section>
+  <section id="opiniones"><h2>Lo que dicen nuestros clientes</h2>
+    <p class="nota-google">★★★★★ 4.7 en Google</p>
+    <div class="resenas">
+      <blockquote class="resena"><p>«Un lugar para descubrir, todo muy rico, servicio atento, platillos atractivos y abundantes.»</p><footer>— José Luis P., opinión en Google</footer></blockquote>
+      <blockquote class="resena"><p>«Muy buen servicio (están muy al pendiente), muy buen ambiente familiar.»</p><footer>— Opinión en Google</footer></blockquote>
+      <blockquote class="resena"><p>«Buena comida y excelente servicio.»</p><footer>— Opinión en Google</footer></blockquote>
+      <blockquote class="resena"><p>«La comida está deliciosa y buena atención.»</p><footer>— Opinión en Google</footer></blockquote>
+    </div>
+    <a class="btn" href="https://maps.app.goo.gl/r652fGZ1oRGUCBDy8" target="_blank" rel="noopener">⭐ Ver todas las opiniones o escribir la tuya</a></section>
   <section id="reservar"><h2>Reservar mesa</h2>
     <form id="f" novalidate>
       <label>Nombre</label><input id="nombre" autocomplete="name" maxlength="80">
@@ -73,7 +94,7 @@
   <section id="factura"><h2>¿Necesitas factura?</h2><p>Pídela en línea con tu RFC y la foto de tu ticket.</p>
     <a class="btn" href="https://brenndhl.github.io/EL-PERMACHAN/" target="_blank" rel="noopener">🧾 Pide tu factura</a></section>
 </main>
-<footer>© Restaurante El Permachan</footer>
+<footer>Síguenos en Instagram: <a href="https://www.instagram.com/el_permachan/" target="_blank" rel="noopener">@el_permachan</a><br>© 1992–2026 Restaurante El Permachan · San José de Lagunillas, Dolores Hidalgo C.I.N., Gto.</footer>
 <script>
   var EXEC = 'https://script.google.com/macros/s/AKfycbwhM2HebJoKMAueXn66luLed3XVVpFsgMWfH0P0aHFUUmvXursfEnXYI1NbM2L0etX3/exec';
   function $(i) { return document.getElementById(i); }
