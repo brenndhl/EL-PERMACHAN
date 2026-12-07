@@ -595,11 +595,12 @@ function procesarComplemento_(base, g, cfdi, procesadas, revisar) {
   if (g.carpeta) { g.carpeta.setName(id + ' — complemento de pago'); g.carpeta.moveTo(destino); }
   else { if (g.pdf) g.pdf.moveTo(destino); if (g.xml) g.xml.moveTo(destino); }
   let enviado = false;
-  if (emailValido_(s['Email'])) {
+  const para = correoDestino_(s);
+  if (emailValido_(para)) {
     const conf = cfg_(), adj = [];
     if (g.pdf) adj.push(g.pdf.getBlob().setName('Complemento_pago_' + s['Folio ticket'] + '.pdf'));
     if (g.xml) adj.push(g.xml.getBlob().setName('Complemento_pago_' + s['Folio ticket'] + '.xml'));
-    enviado = enviarCorreo_(s['Email'], 'Complemento de pago — ' + conf.NOMBRE_NEGOCIO + ' — ticket ' + s['Folio ticket'],
+    enviado = enviarCorreo_(para, 'Complemento de pago — ' + conf.NOMBRE_NEGOCIO + ' — ticket ' + s['Folio ticket'],
       '<p>Hola, te enviamos el <b>complemento de pago</b> de tu factura del ticket <b>' + esc_(s['Folio ticket']) + '</b>' +
       (facts[id] && facts[id]['Serie-Folio'] ? ' (factura ' + esc_(facts[id]['Serie-Folio']) + ')' : '') + '. Lo tienes adjunto (PDF y XML) y también en la app, en <b>Mis facturas</b>.</p>' +
       '<p>Gracias por tu pago.<br>' + esc_(conf.NOMBRE_NEGOCIO) + '</p>', adj);
@@ -607,7 +608,7 @@ function procesarComplemento_(base, g, cfdi, procesadas, revisar) {
   agregarFila_(hojaCompl_(), COL_COMPL, { 'ID solicitud': id, 'RFC': s['RFC'], 'Cliente': s['Nombre o razón social'], 'Folio ticket': s['Folio ticket'],
     'UUID complemento': cfdi.uuid, 'UUID factura': cfdi.relacionados.join(', '), 'Monto': Number(cfdi.montoPago) || cfdi.montoPago,
     'Fecha pago': cfdi.fechaPago ? new Date(cfdi.fechaPago.slice(0, 19)) : '', 'PDF': g.pdf ? g.pdf.getUrl() : '', 'XML': g.xml ? g.xml.getUrl() : '',
-    'Subido': new Date(), 'Enviado al cliente': enviado ? 'Sí — ' + s['Email'] : 'No se pudo enviar' });
+    'Subido': new Date(), 'Enviado al cliente': enviado ? 'Sí — ' + para : 'No se pudo enviar' });
   return base + ' → complemento de ' + id + (enviado ? ' enviado' : ' SIN correo');
 }
 

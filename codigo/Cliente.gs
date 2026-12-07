@@ -119,7 +119,7 @@ function puedeVer_(token, rfc, s) {
   if (!correo) return true;
   const c = buscarCliente_(rfc);
   if (c && String(c.datos['Email'] || '').toLowerCase() === correo) return true;
-  return String(s['Email'] || '').toLowerCase() === correo;
+  return String(s['Email'] || '').toLowerCase() === correo || correoDestino_(s) === correo;
 }
 
 function clienteSalir(token) {
@@ -378,7 +378,7 @@ function procesarGrupo_(base, g, procesadas, revisar) {
     'ID solicitud': s['ID'], 'RFC': s['RFC'], 'Cliente': s['Nombre o razón social'], 'Folio ticket': s['Folio ticket'],
     'Serie-Folio': serieFolio, 'UUID': cfdi ? cfdi.uuid : '', 'Total': cfdi ? Number(cfdi.total) || cfdi.total : '',
     'Fecha factura': cfdi && cfdi.fecha ? new Date(cfdi.fecha.slice(0, 19)) : '', 'PDF': g.pdf ? g.pdf.getUrl() : '',
-    'XML': g.xml ? g.xml.getUrl() : '', 'Subida': new Date(), 'Enviada al cliente': enviado ? 'Sí — ' + s['Email'] : 'No se pudo enviar'
+    'XML': g.xml ? g.xml.getUrl() : '', 'Subida': new Date(), 'Enviada al cliente': enviado ? 'Sí — ' + correoDestino_(s) : 'No se pudo enviar'
   });
   const f = buscarSolicitud_(s['ID']);
   if (f) {
@@ -391,9 +391,18 @@ function procesarGrupo_(base, g, procesadas, revisar) {
   return base + ' → ' + s['ID'] + ' (' + s['RFC'] + ')' + (enviado ? ' enviada' : ' SIN correo');
 }
 
+/** Correo al que va la factura: el que pidió el cliente para ESTA solicitud
+ *  ("[Enviar a otro correo: X — registrado: Y]" en el comentario) y, si no pidió otro, el de la solicitud. */
+function correoDestino_(s) {
+  const m = /\[Enviar a otro correo:\s*([^\s\]]+)/i.exec(String(s['Comentario'] || ''));
+  if (m && emailValido_(m[1])) return m[1].trim().toLowerCase();
+  return String(s['Email'] || '').trim().toLowerCase();
+}
+
 /** Correo al cliente con el PDF y el XML adjuntos. */
 function mandarFacturaCliente_(s, g, cfdi, serieFolio) {
-  if (!emailValido_(s['Email'])) return false;
+  const para = correoDestino_(s);
+  if (!emailValido_(para)) return false;
   const conf = cfg_();
   const adj = [];
   if (g.pdf) adj.push(g.pdf.getBlob().setName('Factura_' + (serieFolio || s['Folio ticket']) + '.pdf'));
@@ -411,7 +420,7 @@ function mandarFacturaCliente_(s, g, cfdi, serieFolio) {
     'font-weight:bold;font-size:18px;padding:14px 28px;border-radius:10px;display:inline-block">Descárgala aquí</a></p>' +
     '<p style="font-size:14px;color:#6b625a">En la app, en <b>Mis facturas</b>, tienes todas tus facturas para descargarlas cuando quieras.</p>' +
     '<p>Gracias por tu preferencia.<br>' + esc_(conf.NOMBRE_NEGOCIO) + '</p></div></div>';
-  return enviarCorreo_(s['Email'], '¡Ya está tu factura! — ' + conf.NOMBRE_NEGOCIO + ' — ticket ' + s['Folio ticket'], html, adj);
+  return enviarCorreo_(para, '¡Ya está tu factura! — ' + conf.NOMBRE_NEGOCIO + ' — ticket ' + s['Folio ticket'], html, adj);
 }
 
 function aRevisar_(g, revisar, base, motivo) {
