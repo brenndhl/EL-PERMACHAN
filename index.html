@@ -10,6 +10,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="El Permachan">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="manifest" id="manifiesto" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-180.png">
@@ -47,7 +49,7 @@
 </style>
 </head>
 <body>
-<div id="splash"><img src="logo-512.png" alt="El Permachan"><small>Cargando…</small></div>
+<div id="splash"><img src="logo-256.png" alt="El Permachan"><small>Cargando…</small></div>
 
 <div class="vista" id="v-pedir"></div>
 <div class="vista" id="v-mis"></div>
@@ -96,7 +98,11 @@
     if (!DISP) return;
     try { fetch(EXEC + '?ping=1&d=' + DISP + '&p=' + PLAT + '&inst=' + (inst ? 1 : 0), { mode: 'no-cors', credentials: 'omit' }); } catch (e) {}
   }
-  try { if (!sessionStorage.getItem('ep_ping')) { sessionStorage.setItem('ep_ping', '1'); ping(instalada()); } } catch (e) { ping(instalada()); }
+  // El aviso de uso se manda cuando la página ya ha cargado, para no competir con ella al abrir la app.
+  function pingInicio() { try { if (!sessionStorage.getItem('ep_ping')) { sessionStorage.setItem('ep_ping', '1'); ping(instalada()); } } catch (e) { ping(instalada()); } }
+  var pingHecho = false;
+  function pingTrasCarga() { if (pingHecho) return; pingHecho = true; setTimeout(pingInicio, 1500); }
+  setTimeout(pingTrasCarga, 8000);   // por si la página no llega a cargar
   window.addEventListener('appinstalled', function () { ping(true); });
   // Tres apps con la misma web: CLIENTE (sin clave: Pedir factura, Mis facturas, Ayuda),
   // CAJA y ADMINISTRACIÓN (con clave: solo su panel, sin las pestañas de cliente).
@@ -122,7 +128,7 @@
     var f = document.createElement('iframe');
     f.title = v; f.allow = 'camera; clipboard-write';
     f.src = urlVista(v);
-    f.onload = function () { var s = $('splash'); s.style.opacity = 0; setTimeout(function () { s.style.display = 'none'; }, 400); };
+    f.onload = function () { pingTrasCarga(); var s = $('splash'); s.style.opacity = 0; setTimeout(function () { s.style.display = 'none'; }, 400); };
     cont.appendChild(f); cargadas[v] = true;
     // No se puede saber si Google ha bloqueado la página (es de otro dominio): a los 5 s se ofrece abrirla fuera de la app.
     var nc = document.createElement('div'); nc.className = 'nocarga';

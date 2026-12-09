@@ -18,7 +18,7 @@ const NOTA_QUINCENAL_ = 'Este informe se envía solo los días 1 y 16 de cada me
 function instalarInformeQuincenal() {
   const sh = hoja_(HOJAS.CONFIG);
   const claves = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()) : [];
-  if (claves.indexOf('CORREOS_INFORME') < 0) sh.appendRow(['CORREOS_INFORME', 'elpermachan@gmail.com, jovhys@hotmail.com']);
+  if (claves.indexOf('CORREOS_INFORME') < 0) { sh.appendRow(['CORREOS_INFORME', 'elpermachan@gmail.com, jovhys@hotmail.com']); olvidarCfg_(); }
   ScriptApp.getProjectTriggers().forEach(t => {
     if (['informeMensual', 'informeSemanal', 'informeQuincenal', 'actualizarPanel'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });

@@ -75,10 +75,10 @@ const TIPOS_ARCHIVO = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'i
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.ping) { try { registrarUsoApp_(p); } catch (err) { Logger.log(err); } return ContentService.createTextOutput('ok'); }
   const negocio = cfg_().NOMBRE_NEGOCIO;
   const salida = (o, titulo) => o.setTitle(titulo + ' — ' + negocio).addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  if (p.ping) { try { registrarUsoApp_(p); } catch (err) { Logger.log(err); } return ContentService.createTextOutput('ok'); }
   if (p.v === 'web') return jsonWeb_(datosWeb_());
   if (p.v === 'mis') {
     const tm = HtmlService.createTemplateFromFile('MisFacturas');
@@ -98,7 +98,10 @@ function doGet(e) {
     t.accion = p.e === 'Rechazada' ? 'Rechazada' : (p.id ? 'Enviada' : '');
     return salida(t.evaluate(), 'Facturas');
   }
-  return salida(HtmlService.createHtmlOutputFromFile('Index'), 'Solicitar factura');
+  // Los catálogos van ya dentro de la página: así no hace falta una segunda llamada al servidor al abrirla.
+  const ti = HtmlService.createTemplateFromFile('Index');
+  try { ti.catalogos = getCatalogos(); } catch (err) { ti.catalogos = null; }
+  return salida(ti.evaluate(), 'Solicitar factura');
 }
 
 /* ===================== PANEL SENCILLO PARA LA CONTADORA ===================== */
@@ -236,8 +239,9 @@ function aplicarEstado_(sh, fila) {
 
 /** Catálogos para la web. */
 function getCatalogos() {
-  return { negocio: cfg_().NOMBRE_NEGOCIO, regimenes: REGIMENES, usos: USOS_CFDI, formasPago: FORMAS_PAGO,
-    maxMb: Number(cfg_().TAMANO_MAX_MB) || 8, tpv: String(cfg_().TPV || '1') };
+  const c = cfg_();
+  return { negocio: c.NOMBRE_NEGOCIO, regimenes: REGIMENES, usos: USOS_CFDI, formasPago: FORMAS_PAGO,
+    maxMb: Number(c.TAMANO_MAX_MB) || 8, tpv: String(c.TPV || '1') };
 }
 
 /** Paso 1: el cliente escribe su RFC. Solo devuelve datos enmascarados. */
@@ -469,6 +473,7 @@ function onFormSubmit(e) {
 function alEditar(e) {
   if (!e || !e.range) return;
   const sh = e.range.getSheet();
+  if (sh.getName() === HOJAS.CONFIG) { olvidarCfg_(); return; }   // la app ve el cambio al momento
   if (sh.getName() !== HOJAS.SOLICITUDES) return;
   const colEstado = COL_SOLICITUDES.indexOf('Estado') + 1;
   const c0 = e.range.getColumn(), c1 = c0 + e.range.getNumColumns() - 1;
@@ -891,13 +896,15 @@ function permitirEnvio_(clave) {
 
 /* ============================ HOJAS ============================ */
 
+let SS_ = null;   // la hoja se abre una sola vez por ejecución (abrirla es lo más lento)
 function ss_() {
+  if (SS_) return SS_;
   let ss = null;
   try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
-  if (ss) return ss;
+  if (ss) return (SS_ = ss);
   const id = ID_HOJA || PropertiesService.getScriptProperties().getProperty('ID_HOJA');
   if (!id) throw new Error('No encuentro la hoja. Abre Apps Script desde la hoja (Extensiones > Apps Script) o rellena ID_HOJA.');
-  return SpreadsheetApp.openById(id);
+  return (SS_ = SpreadsheetApp.openById(id));
 }
 
 function hoja_(nombre) {
@@ -924,6 +931,7 @@ function crearConfig_(ss) {
   sh.getRange(1, 1, 1, 2).setValues([['Clave', 'Valor']]).setFontWeight('bold');
   sh.getRange(2, 1, filas.length, 2).setValues(filas);
   sh.setFrozenRows(1);
+  olvidarCfg_();
 }
 
 function formatear_(ss) {
@@ -990,15 +998,35 @@ function crearResumen_(ss) {
 
 /* ============================ UTILIDADES ============================ */
 
+/** Config: se lee de la hoja una vez y se guarda 10 min en caché (antes se abría la hoja en cada llamada,
+ *  varias veces por carga de página). Al editar Config (hoja o setConfig_) se borra la caché con olvidarCfg_(). */
+let CFG_ = null;
+const CFG_CACHE_ = 'cfg_v1';
 function cfg_() {
-  const c = Object.assign({}, CONFIG_DEFECTO);
-  try {
-    const sh = ss_().getSheetByName(HOJAS.CONFIG);
-    if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(r => {
-      if (r[0] && r[1] !== '') c[String(r[0]).trim()] = String(r[1]).trim();
-    });
-  } catch (e) { /* usa valores por defecto */ }
-  return c;
+  if (!CFG_) {
+    let leido = null;
+    try { const t = CacheService.getScriptCache().get(CFG_CACHE_); if (t) leido = JSON.parse(t); } catch (e) { leido = null; }
+    if (!leido) {
+      leido = {};
+      let okHoja = false;
+      try {
+        const sh = ss_().getSheetByName(HOJAS.CONFIG);
+        if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(r => {
+          if (r[0] && r[1] !== '') leido[String(r[0]).trim()] = String(r[1]).trim();
+        });
+        okHoja = true;
+      } catch (e) { /* usa valores por defecto */ }
+      if (okHoja) try { CacheService.getScriptCache().put(CFG_CACHE_, JSON.stringify(leido), 600); } catch (e) { /* sin caché */ }
+    }
+    CFG_ = leido;
+  }
+  return Object.assign({}, CONFIG_DEFECTO, CFG_);
+}
+
+/** Borra la Config guardada en caché (llamar tras escribir en la hoja Config). */
+function olvidarCfg_() {
+  CFG_ = null;
+  try { CacheService.getScriptCache().remove(CFG_CACHE_); } catch (e) { /* nada */ }
 }
 
 function normalizarRFC(s) {

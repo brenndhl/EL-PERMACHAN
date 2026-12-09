@@ -280,7 +280,7 @@ function resumenDiario() {
 function activarResumenDiario() {
   const sh = hoja_(HOJAS.CONFIG);
   const claves = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()) : [];
-  if (claves.indexOf('CORREO_ADMIN') < 0) sh.appendRow(['CORREO_ADMIN', '']);
+  if (claves.indexOf('CORREO_ADMIN') < 0) { sh.appendRow(['CORREO_ADMIN', '']); olvidarCfg_(); }
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'resumenDiario') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('resumenDiario').timeBased().everyDays(1).atHour(9).create();
   const txt = cfg_().CORREO_ADMIN
@@ -298,6 +298,7 @@ function setConfig_(clave, valor) {
   const claves = n > 1 ? sh.getRange(2, 1, n - 1, 1).getValues().map(r => String(r[0]).trim()) : [];
   const i = claves.indexOf(clave);
   if (i >= 0) sh.getRange(i + 2, 2).setValue(valor); else sh.appendRow([clave, valor]);
+  olvidarCfg_();
 }
 
 /** Pone jovhys@hotmail.com como correo de la contadora en Config (avisos de pago e informe quincenal). */
