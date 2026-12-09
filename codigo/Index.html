@@ -429,7 +429,7 @@
   $('tipos-p').addEventListener('click', function (e) { var b = e.target.closest('[data-tp]'); if (b) { elegirTipo(b.dataset.tp); msg('m-inicio', ''); } });
   $('rfc').addEventListener('input', function () { var n = normRFC(this.value).length; if (!estado.tipo && (n === 12 || n === 13)) elegirTipo(n === 12 ? 'Moral' : 'Física'); });
 
-  google.script.run.withSuccessHandler(function (c) {
+  function iniciar(c) {
     CAT = c;
     $('tit').textContent = 'Factura — ' + c.negocio;
     document.title = 'Solicitar factura — ' + c.negocio;
@@ -437,7 +437,12 @@
     opciones($('pago'), c.formasPago, false, 'Elige…');
     opciones($('uso'), c.usos, true);
     autoInicio();
-  }).withFailureHandler(function () { msg('m-inicio', 'No se pudo cargar la página. Recarga.'); }).getCatalogos();
+  }
+  // Los catálogos vienen ya dentro de la página (sin esperar otra llamada al servidor); si faltan, se piden.
+  var CAT_INI = JSON.parse(<?= JSON.stringify(catalogos || null) ?>);
+  if (CAT_INI && CAT_INI.usos) iniciar(CAT_INI);
+  else google.script.run.withSuccessHandler(iniciar)
+    .withFailureHandler(function () { msg('m-inicio', 'No se pudo cargar la página. Recarga.'); }).getCatalogos();
   mejorarSubida($('foto'));
   $('rfc').addEventListener('keydown', function (e) { if (e.key === 'Enter') continuarRFC(); });
 </script>
