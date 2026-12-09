@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --c:#141110; --c2:#efe6d6; --err:#b3261e; --ok:#1e6b3a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#f6f7f8; color:#1d1d1f; font-size:16px; }
+  header { background:var(--c); color:#f3ead6; border-bottom:3px solid #a8774a; padding:14px 16px; display:flex; align-items:center; gap:14px; }
+  header .logo { width:64px; height:64px; border-radius:50%; background:#fff; object-fit:cover; flex:none; box-shadow:0 0 0 2px #a8774a; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; opacity:.85; font-size:14px; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  h2 { font-size:18px; margin:0 0 12px; }
+  label { display:block; font-weight:600; font-size:14px; margin:12px 0 4px; }
+  .ayuda { font-weight:400; color:#666; font-size:13px; }
+  input, select, textarea { width:100%; padding:12px; font-size:16px; border:1px solid #c8cdd0; border-radius:8px; background:#fff; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--c); border-color:var(--c); }
+  button { width:100%; padding:14px; font-size:16px; font-weight:600; border:0; border-radius:10px; background:var(--c); color:#fff; margin-top:16px; cursor:pointer; }
+  button.sec { background:var(--c2); color:var(--c); }
+  button:disabled { opacity:.6; }
+  .op { display:block; width:100%; text-align:left; background:#fff; color:#222; border:2px solid #ccc; border-radius:10px; padding:12px 14px; margin:8px 0 0; font-weight:500; word-break:break-all; }
+  .op.sel { border-color:var(--c); background:#eef5f7; font-weight:700; }
+  .op.sel::before { content:'✔ '; color:var(--c); }
+  .link { background:none; color:var(--c); text-decoration:underline; padding:8px 0; margin-top:8px; font-weight:500; }
+  .msg { padding:12px; border-radius:8px; margin-top:12px; font-size:14px; }
+  .msg.err { background:#fde8e7; color:var(--err); }
+  .msg.ok { background:#e5f4ea; color:var(--ok); }
+  .dato { background:var(--c2); border-radius:8px; padding:10px 12px; margin-top:8px; font-size:15px; }
+  .oculto { display:none; }
+  .tipos-p { display:flex; gap:8px; } .tipos-p .op { flex:1; text-align:center; margin-top:4px; }
+  .res { border:1px solid #dde1e3; border-radius:8px; padding:10px; margin-top:8px; }
+  .res button { margin-top:8px; padding:10px; }
+  .nota { font-size:13px; color:#555; margin-top:10px; }
+  .vh { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+  .prefijo { display:flex; align-items:stretch; }
+  .prefijo span { display:flex; align-items:center; padding:0 12px; background:var(--c2); color:var(--c); font-weight:700; font-size:16px;
+    border:1px solid #c8cdd0; border-right:0; border-radius:8px 0 0 8px; }
+  .prefijo input { border-radius:0 8px 8px 0; }
+  .subida .botones { display:flex; gap:8px; }
+  .subida .botones button { margin-top:0; padding:12px 8px; font-size:15px; }
+  .subida .estado { margin-top:8px; font-size:14px; color:#666; display:flex; align-items:center; gap:10px; }
+  .subida .estado.ok { color:var(--ok); font-weight:600; }
+  .subida .mini { width:56px; height:56px; object-fit:cover; border-radius:6px; border:1px solid #ccc; }
+</style>
+</head>
+<body>
+<header>
+  <!-- En la versión instalada el logo va incrustado (data:image/jpeg;base64,...), copiado de la foto de perfil de elpermachan@gmail.com -->
+  <img class="logo" alt="El Permachan" src="https://brenndhl.github.io/EL-PERMACHAN/logo-256.png">
+  <div>
+    <h1 id="tit">Solicitar factura</h1>
+    <p>Facturación electrónica CFDI 4.0</p>
+  </div>
+</header>
+<main>
+
+  <!-- 1. RFC -->
+  <section id="p-inicio" class="card">
+    <h2>¿Cuál es tu RFC?</h2>
+    <label>¿Eres persona física o moral?</label>
+    <div class="tipos-p" id="tipos-p"><button type="button" class="op" data-tp="Física">👤 Persona física<br><span class="ayuda">A tu nombre · RFC de 13</span></button><button type="button" class="op" data-tp="Moral">🏢 Persona moral<br><span class="ayuda">Empresa · RFC de 12</span></button></div>
+    <label for="rfc">RFC <span class="ayuda">(12 caracteres empresa, 13 persona física)</span></label>
+    <input id="rfc" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Ej. XAXX010101000">
+    <button id="b-rfc" onclick="continuarRFC()">Continuar</button>
+    <button class="link" onclick="ir('p-recuperar')">No recuerdo mi RFC</button>
+    <div id="m-inicio"></div>
+  </section>
+
+  <!-- 2a. Datos fiscales (cliente nuevo) -->
+  <section id="p-alta" class="card oculto">
+    <h2>Tus datos fiscales</h2>
+    <p class="nota">Es la primera vez que pides factura con este RFC. Copia los datos <b>tal como aparecen en tu Constancia de Situación Fiscal</b>. La próxima vez solo te pediremos el RFC.</p>
+    <div class="dato">RFC: <b id="alta-rfc"></b></div>
+    <div id="form-datos"></div>
+  </section>
+
+  <!-- 2b. Cliente conocido -->
+  <section id="p-conocido" class="card oculto">
+    <h2>Hola de nuevo</h2>
+      <p class="nota">✅ Ya tenemos tus datos: <b>no hace falta subir la constancia</b>. Si cambiaron, actualízalos (cada 6 meses te lo recordaremos).</p>
+    <div class="dato">RFC: <b id="con-rfc"></b><br><span id="con-nombre"></span></div>
+    <div id="con-correos" class="oculto">
+      <label>¿A qué correo te enviamos la factura?</label>
+      <div id="lista-correos"></div>
+    </div>
+    <div id="con-pide-email" class="oculto">
+      <label for="email-nuevo">Correo para recibir la factura <span class="ayuda">(no lo tenemos registrado)</span></label>
+      <input id="email-nuevo" type="email" autocomplete="email">
+    </div>
+    <button class="link" onclick="iniciarActualizar()">¿Han cambiado tus datos? Actualizarlos</button>
+    <button class="link" onclick="olvidar()">¿No eres tú? Usar otro RFC</button>
+  </section>
+
+  <!-- 3. Ticket -->
+  <section id="p-ticket" class="card oculto">
+    <h2>Datos de tu compra</h2>
+    <label for="folio">Número de ticket <span class="ayuda">(abajo a la derecha del ticket: #1-<b>48349</b>, escribe solo los números del final)</span></label>
+    <div class="prefijo"><span id="folio-pre">#1-</span><input id="folio" inputmode="numeric" pattern="[0-9]*" maxlength="20" placeholder="48349" autocomplete="off"></div>
+    <label for="pago">Forma de pago</label>
+    <select id="pago"></select>
+    <label for="uso">Uso del CFDI</label>
+    <select id="uso"></select>
+    <label for="foto">Foto del ticket</label>
+    <input id="foto" type="file" accept="image/*,application/pdf">
+    <label for="coment">Comentario <span class="ayuda">(opcional)</span></label>
+    <textarea id="coment" rows="2" maxlength="500"></textarea>
+    <button id="b-enviar" onclick="enviar()">Solicitar factura</button>
+    <button class="sec" onclick="reiniciar()">Volver</button>
+    <div id="m-ticket"></div>
+  </section>
+
+  <!-- Recuperar RFC -->
+  <section id="p-recuperar" class="card oculto">
+    <h2>Buscar mi RFC</h2>
+    <label for="busca">Tu correo o tu nombre / razón social</label>
+    <input id="busca" autocomplete="email">
+    <button id="b-busca" onclick="buscar()">Buscar</button>
+    <button class="sec" onclick="reiniciar()">Volver</button>
+    <div id="m-recuperar"></div>
+    <div id="resultados"></div>
+  </section>
+
+  <!-- Actualizar datos -->
+  <section id="p-codigo" class="card oculto">
+    <h2>Actualizar mis datos</h2>
+    <p class="nota">Por seguridad te hemos enviado un código de 6 cifras a <b id="cod-email"></b>.</p>
+    <label for="codigo">Código</label>
+    <input id="codigo" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+    <button id="b-codigo" onclick="verificar()">Ver mis datos</button>
+    <button class="sec" onclick="reiniciar()">Cancelar</button>
+    <div id="m-codigo"></div>
+  </section>
+
+  <section id="p-editar" class="card oculto">
+    <h2>Mis datos fiscales</h2>
+    <p class="nota">Los cambios los revisa administración antes de la próxima factura.</p>
+    <div class="dato">RFC: <b id="ed-rfc"></b></div>
+    <div id="form-datos-ed"></div>
+    <button id="b-guardar" onclick="guardar()">Guardar cambios</button>
+    <button class="sec" onclick="reiniciar()">Cancelar</button>
+    <div id="m-editar"></div>
+  </section>
+
+  <!-- Hecho -->
+  <section id="p-hecho" class="card oculto">
+    <h2>¡Listo!</h2>
+    <div class="msg ok" id="m-hecho"></div>
+    <button onclick="reiniciar()">Pedir otra factura</button>
+  </section>
+
+</main>
+
+<template id="tpl-datos">
+  <label>Nombre o razón social <span class="ayuda">(sin "S.A. de C.V.", como en la constancia)</span></label>
+  <input data-k="nombre" autocapitalize="characters" maxlength="200">
+  <label>Código postal del domicilio fiscal</label>
+  <input data-k="cp" inputmode="numeric" maxlength="5">
+  <label>Régimen fiscal</label>
+  <select data-k="regimen"></select>
+  <label>Uso del CFDI</label>
+  <select data-k="uso"></select>
+  <label>Correo para recibir la factura</label>
+  <input data-k="email" type="email" autocomplete="email">
+  <label>Constancia de Situación Fiscal <span class="ayuda">(PDF o foto)</span></label>
+  <input data-k="constancia" type="file" accept="application/pdf,image/*">
+</template>
+
+<script>
+  var CAT = null, estado = { rfc: '', nuevo: false, sesion: '' };
+  var PANTALLAS = ['p-inicio','p-alta','p-conocido','p-ticket','p-recuperar','p-codigo','p-editar','p-hecho'];
+
+  function $(id) { return document.getElementById(id); }
+  function ir() {
+    var vis = Array.prototype.slice.call(arguments);
+    PANTALLAS.forEach(function (p) { $(p).classList.toggle('oculto', vis.indexOf(p) < 0); });
+    window.scrollTo(0, 0);
+  }
+  function msg(id, texto, ok) { $(id).innerHTML = texto ? '<div class="msg ' + (ok ? 'ok' : 'err') + '"></div>' : ''; if (texto) $(id).firstChild.textContent = texto; }
+  function ocupado(btn, si) { var b = $(btn); b.disabled = si; if (si) { b.dataset.t = b.textContent; b.textContent = 'Un momento…'; } else if (b.dataset.t) b.textContent = b.dataset.t; }
+  function llamar(fn, args, btn, zona, ok) {
+    ocupado(btn, true); msg(zona, '');
+    var r = google.script.run.withSuccessHandler(function (res) { ocupado(btn, false); if (res && res.ok === false) msg(zona, res.error); else ok(res); })
+      .withFailureHandler(function (e) { ocupado(btn, false); msg(zona, (e && e.message) ? e.message : 'Ha ocurrido un error. Inténtalo de nuevo.'); });
+    r[fn].apply(r, args);
+  }
+  function opciones(sel, lista, conCodigo, vacio) {
+    sel.innerHTML = '';
+    if (vacio) { var o0 = document.createElement('option'); o0.value = ''; o0.textContent = vacio; sel.appendChild(o0); }
+    lista.forEach(function (x) { var o = document.createElement('option'); o.value = conCodigo ? x[0] : x; o.textContent = conCodigo ? x[0] + ' — ' + x[1] : x; sel.appendChild(o); });
+  }
+  function montarDatos(destino) {
+    var c = $(destino); c.innerHTML = ''; c.appendChild($('tpl-datos').content.cloneNode(true));
+    var REG_F = ['605','606','607','608','610','611','612','614','615','616','621','625','626'], REG_M = ['601','603','607','610','620','622','623','624','626'];
+    var regs = destino === 'form-datos' && estado.tipo ? CAT.regimenes.filter(function (x) { return (estado.tipo === 'Moral' ? REG_M : REG_F).indexOf(x[0]) >= 0; }) : CAT.regimenes;
+    opciones(c.querySelector('[data-k=regimen]'), regs, true, 'Elige tu régimen…');
+    if (destino === 'form-datos' && estado.tipo === 'Física') { var lb = c.querySelector('[data-k=nombre]').previousElementSibling; if (lb) lb.innerHTML = 'Nombre completo <span class="ayuda">(nombre(s) y apellidos, como en la constancia)</span>'; }
+    opciones(c.querySelector('[data-k=uso]'), CAT.usos, true);
+    c.querySelector('[data-k=uso]').value = 'G03';
+    mejorarSubida(c.querySelector('[data-k=constancia]'));
+  }
+  function leerDatos(destino) {
+    var c = $(destino), o = {};
+    ['nombre','cp','regimen','uso','email'].forEach(function (k) { o[k] = c.querySelector('[data-k=' + k + ']').value.trim(); });
+    return o;
+  }
+  function normFolio(s) {
+    var f = String(s || '').toUpperCase().replace(/[#\s]/g, '').replace(/[–—_]/g, '-').replace(/-+/g, '-');
+    if (/^\d{1,12}$/.test(f)) f = ((CAT && CAT.tpv) || '1') + '-' + f;   // solo números: se añade la caja (#1-)
+    return f;
+  }
+  function normRFC(s) { return String(s || '').toUpperCase().replace(/[^A-ZÑ&0-9]/g, ''); }
+
+  // ---- Subida: botón de cámara + botón de archivo, con confirmación visible ----
+  function archivoDe(inp) { return inp._file || (inp.files && inp.files[0]) || null; }
+  function mejorarSubida(inp) {
+    var caja = document.createElement('div'); caja.className = 'subida';
+    caja.innerHTML = '<div class="botones"><button type="button" class="sec b-cam">Hacer foto</button>' +
+      '<button type="button" class="sec b-arch">Elegir foto o PDF</button></div><div class="estado">Ningún archivo adjunto</div>';
+    var cam = document.createElement('input'); cam.type = 'file'; cam.accept = 'image/*'; cam.setAttribute('capture', 'environment'); cam.className = 'vh';
+    inp.parentNode.insertBefore(caja, inp); inp.className = 'vh'; caja.appendChild(inp); caja.appendChild(cam);
+    var estadoEl = caja.querySelector('.estado');
+    function pintar(f) {
+      inp._file = f || null; estadoEl.innerHTML = ''; estadoEl.classList.toggle('ok', !!f);
+      if (!f) { estadoEl.textContent = 'Ningún archivo adjunto'; return; }
+      if (/^image\//.test(f.type) && window.URL) { var im = document.createElement('img'); im.className = 'mini'; im.alt = ''; im.src = URL.createObjectURL(f); estadoEl.appendChild(im); }
+      var t = document.createElement('span'); t.textContent = '✓ Adjuntado (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)'; estadoEl.appendChild(t);
+    }
+    caja.querySelector('.b-cam').onclick = function () { cam.click(); };
+    caja.querySelector('.b-arch').onclick = function () { inp.click(); };
+    cam.onchange = function () { if (cam.files[0]) pintar(cam.files[0]); };
+    inp.onchange = function () { if (inp.files[0]) pintar(inp.files[0]); };
+    inp._reset = function () { inp.value = ''; cam.value = ''; pintar(null); };
+  }
+
+  // ---- Archivos: las fotos se reducen en el móvil antes de subirlas ----
+  function leerArchivo(input) {
+    return new Promise(function (resolve, reject) {
+      var f = archivoDe(input);
+      if (!f) return resolve(null);
+      var nombre = String(f.name || '').toLowerCase();
+      var esPdf = f.type === 'application/pdf' || /\.pdf$/.test(nombre);
+      var esImg = !esPdf && (/^image\//.test(f.type) || !f.type);
+      var lector = new FileReader();
+      lector.onerror = function () { reject(new Error('No se pudo leer el archivo.')); };
+      lector.onload = function () {
+        if (!esImg) {
+          if (f.size > CAT.maxMb * 1048576) return reject(new Error('El archivo pesa más de ' + CAT.maxMb + ' MB.'));
+          if (!esPdf) return reject(new Error('Ese archivo no es una foto ni un PDF.'));
+          return resolve({ nombre: f.name, tipo: 'application/pdf', base64: String(lector.result).split(',')[1] });
+        }
+        var img = new Image();
+        img.onload = function () {
+          var max = 1600, w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
+          var cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          resolve({ nombre: f.name, tipo: 'image/jpeg', base64: cv.toDataURL('image/jpeg', 0.82).split(',')[1] });
+        };
+        img.onerror = function () {
+          // El navegador no sabe abrir la foto (p. ej. HEIC en Android): se sube tal cual si cabe
+          var tipo = f.type || (/\.(heic|heif)$/.test(nombre) ? 'image/heic' : '');
+          if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(tipo)) return reject(new Error('No se pudo leer la foto. Prueba con "Hacer foto" o con una captura de pantalla.'));
+          if (f.size > CAT.maxMb * 1048576) return reject(new Error('La foto pesa más de ' + CAT.maxMb + ' MB.'));
+          resolve({ nombre: f.name, tipo: tipo, base64: String(lector.result).split(',')[1] });
+        };
+        img.src = lector.result;
+      };
+      lector.readAsDataURL(f);
+    });
+  }
+
+  // ---- Flujo principal ----
+  function continuarRFC() {
+    var rfc = normRFC($('rfc').value);
+    $('rfc').value = rfc;
+    if (!estado.tipo) return msg('m-inicio', 'Elige arriba si eres persona física o moral.');
+    var tipoRfc = rfc.length === 12 ? 'Moral' : rfc.length === 13 ? 'Física' : '';
+    if (tipoRfc && tipoRfc !== estado.tipo) return msg('m-inicio', estado.tipo === 'Moral' ? 'El RFC de una persona moral (empresa) tiene 12 caracteres y el tuyo tiene 13: parece de persona física. Revisa el RFC o cambia la opción de arriba.' : 'El RFC de una persona física tiene 13 caracteres y el tuyo tiene 12: parece de una empresa (persona moral). Revisa el RFC o cambia la opción de arriba.');
+    llamar('buscarRFC', [rfc], 'b-rfc', 'm-inicio', function (r) {
+      estado.rfc = r.rfc;
+      if (r.encontrado) {
+        estado.nuevo = false;
+        $('con-rfc').textContent = r.rfc; $('con-nombre').textContent = r.nombre;
+        estado.sinEmail = !!r.sinEmail;
+        estado.otro = false; estado.correoIdx = null; $('email-nuevo').value = '';
+        pintarCorreos(estado.sinEmail ? [] : (r.correos && r.correos.length ? r.correos : [r.email]));
+        var gu = guardado();
+        if (gu && gu.rfc === r.rfc && gu.masc) Array.prototype.forEach.call($('lista-correos').children, function (b) { if (b.textContent === gu.masc) b.click(); });
+        $('uso').value = r.uso || 'G03';
+        ir('p-conocido', 'p-ticket');
+      } else {
+        estado.nuevo = true;
+        $('alta-rfc').textContent = r.rfc + ' (persona ' + (r.tipo === 'Moral' ? 'moral' : 'física') + ')';
+        montarDatos('form-datos');
+        $('uso').parentNode.querySelector('label[for=uso]').style.display = 'none'; $('uso').style.display = 'none';
+        ir('p-alta', 'p-ticket');
+      }
+    });
+  }
+
+  // Misma razón social, distintas personas: el cliente elige a qué correo va ESTA factura.
+  function pintarCorreos(lista) {
+    var cont = $('lista-correos'); cont.innerHTML = '';
+    $('con-correos').classList.toggle('oculto', !lista.length);
+    $('con-pide-email').classList.toggle('oculto', !!lista.length);
+    $('con-pide-email').querySelector('.ayuda').textContent = '(no lo tenemos registrado)';
+    if (!lista.length) return;
+    lista.concat(['otro']).forEach(function (m, i) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'op';
+      b.textContent = m === 'otro' ? '✉️ Otro correo' : m;
+      b.onclick = function () {
+        Array.prototype.forEach.call(cont.children, function (x) { x.classList.remove('sel'); });
+        b.classList.add('sel');
+        estado.otro = m === 'otro'; estado.correoIdx = estado.otro ? null : i;
+        $('con-pide-email').classList.toggle('oculto', !estado.otro);
+        $('con-pide-email').querySelector('.ayuda').textContent = '(solo para esta factura; no cambia el correo registrado)';
+        if (estado.otro) $('email-nuevo').focus();
+      };
+      cont.appendChild(b);
+    });
+    if (lista.length === 1) cont.children[0].click();   // un solo correo: ya viene marcado, puede cambiarlo
+  }
+
+  function enviar() {
+    msg('m-ticket', '');
+    if (!archivoDe($('foto'))) return msg('m-ticket', 'Adjunta la foto del ticket.');
+    var folio = normFolio($('folio').value);
+    if (!/^\d{1,3}-\d{1,12}$/.test(folio)) return msg('m-ticket', 'Escribe solo los números del ticket que van después de #' + ((CAT && CAT.tpv) || '1') + '- (por ejemplo 48349).');
+    if (!$('pago').value) return msg('m-ticket', 'Elige la forma de pago.');
+    if (!estado.nuevo && !estado.sinEmail && !estado.otro && estado.correoIdx === null) return msg('m-ticket', 'Arriba, elige a qué correo te enviamos la factura.');
+    if ((estado.sinEmail || estado.otro) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('email-nuevo').value.trim())) return msg('m-ticket', 'Escribe el correo donde quieres recibir la factura.');
+    var p = { rfc: estado.rfc, ticket: { folio: folio, formaPago: $('pago').value, uso: $('uso').value, comentario: $('coment').value,
+      email: (estado.sinEmail || estado.otro) ? $('email-nuevo').value.trim() : '',
+      correoIdx: (estado.sinEmail || estado.otro || estado.correoIdx === null) ? '' : estado.correoIdx } };
+    var cons = null;
+    if (estado.nuevo) {
+      p.nuevo = leerDatos('form-datos');
+      p.ticket.uso = p.nuevo.uso;
+      cons = $('form-datos').querySelector('[data-k=constancia]');
+      if (!archivoDe(cons)) return msg('m-ticket', 'Adjunta tu Constancia de Situación Fiscal (arriba).');
+    }
+    ocupado('b-enviar', true);
+    Promise.all([leerArchivo($('foto')), cons ? leerArchivo(cons) : Promise.resolve(null)]).then(function (fs) {
+      p.ticket.foto = fs[0]; if (p.nuevo) p.nuevo.constancia = fs[1];
+      ocupado('b-enviar', false);
+      llamar('enviarSolicitud', [p], 'b-enviar', 'm-ticket', function (r) {
+        recordar(p);
+        $('m-hecho').textContent = 'Hemos recibido tu solicitud ' + r.id + '. Te avisaremos en ' + r.email + ' cuando la factura esté emitida.';
+        ir('p-hecho');
+      });
+    }).catch(function (e) { ocupado('b-enviar', false); msg('m-ticket', e.message); });
+  }
+
+  // ---- No recuerdo mi RFC ----
+  function buscar() {
+    $('resultados').innerHTML = '';
+    llamar('recuperarRFC', [$('busca').value], 'b-busca', 'm-recuperar', function (r) {
+      if (r.modo === 'email') return msg('m-recuperar', r.mensaje, true);
+      if (!r.resultados.length) return msg('m-recuperar', 'No encontramos ese nombre. Prueba con tu correo o escríbenos.');
+      r.resultados.forEach(function (x, i) {
+        var d = document.createElement('div'); d.className = 'res';
+        d.innerHTML = '<div><b></b><br><span></span></div><button class="sec" id="bt' + i + '">Enviar mi RFC a este correo</button>';
+        d.querySelector('b').textContent = x.nombre; d.querySelector('span').textContent = x.email || 'sin correo';
+        $('resultados').appendChild(d);
+        $('bt' + i).onclick = function () { llamar('enviarRFCaMiCorreo', [x.token], 'bt' + i, 'm-recuperar', function (z) { msg('m-recuperar', z.mensaje, true); }); };
+      });
+    });
+  }
+
+  // ---- Actualizar datos ----
+  function iniciarActualizar() {
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r.ok) { ir('p-inicio'); return msg('m-inicio', r.error); }
+      $('cod-email').textContent = r.email; $('codigo').value = ''; msg('m-codigo', '');
+      ir('p-codigo');
+    }).withFailureHandler(function (e) { msg('m-inicio', e.message); }).pedirCodigo(estado.rfc);
+  }
+  function verificar() {
+    llamar('verMisDatos', [estado.rfc, $('codigo').value], 'b-codigo', 'm-codigo', function (r) {
+      estado.sesion = r.sesion;
+      $('ed-rfc').textContent = r.datos.rfc;
+      montarDatos('form-datos-ed');
+      var c = $('form-datos-ed');
+      ['nombre','cp','regimen','uso','email'].forEach(function (k) { c.querySelector('[data-k=' + k + ']').value = r.datos[k] || ''; });
+      ir('p-editar');
+    });
+  }
+  function guardar() {
+    var d = leerDatos('form-datos-ed');
+    ocupado('b-guardar', true);
+    leerArchivo($('form-datos-ed').querySelector('[data-k=constancia]')).then(function (f) {
+      d.constancia = f; ocupado('b-guardar', false);
+      llamar('actualizarDatos', [estado.sesion, d], 'b-guardar', 'm-editar', function (r) {
+        $('m-hecho').textContent = r.mensaje + ' Ya puedes pedir tu factura con tu RFC.';
+        ir('p-hecho');
+      });
+    }).catch(function (e) { ocupado('b-guardar', false); msg('m-editar', e.message); });
+  }
+
+  function reiniciar() {
+    estado = { rfc: '', nuevo: false, sesion: '' };
+    ['rfc','folio','coment','busca','email-nuevo'].forEach(function (k) { $(k).value = ''; });
+    $('foto')._reset(); $('pago').value = ''; $('resultados').innerHTML = '';
+    $('uso').style.display = ''; $('uso').parentNode.querySelector('label[for=uso]').style.display = '';
+    ['m-inicio','m-ticket','m-recuperar','m-codigo','m-editar'].forEach(function (z) { msg(z, ''); });
+    elegirTipo('');
+    ir('p-inicio');
+    autoInicio();
+  }
+
+  // Sesión recordada en este móvil: RFC + correo elegido. La próxima vez entra directo a "nueva factura".
+  function guardado() { try { return JSON.parse(localStorage.getItem('ep_pf') || 'null'); } catch (e) { return null; } }
+  function mascara(e) { e = String(e || '').trim().toLowerCase(); var at = e.indexOf('@'); return at < 1 ? '' : e.slice(0, Math.min(2, at)) + '•••' + e.slice(at); }
+  function recordar(p) {
+    var sel = $('lista-correos').querySelector('.op.sel');
+    var masc = p.nuevo ? mascara(p.nuevo.email) : (p.ticket.email ? mascara(p.ticket.email) : (sel ? sel.textContent : ''));
+    try { localStorage.setItem('ep_pf', JSON.stringify({ rfc: p.rfc, tipo: estado.tipo || (p.rfc.length === 12 ? 'Moral' : 'Física'), masc: masc })); } catch (e) {}
+  }
+  function olvidar() { try { localStorage.removeItem('ep_pf'); } catch (e) {} estado = { rfc: '', nuevo: false, sesion: '' }; $('rfc').value = ''; elegirTipo(''); ir('p-inicio'); }
+  function autoInicio() { var g = guardado(); if (!g || !g.rfc || !CAT) return; $('rfc').value = g.rfc; elegirTipo(g.tipo || (g.rfc.length === 12 ? 'Moral' : 'Física')); continuarRFC(); }
+
+  function elegirTipo(t) {
+    estado.tipo = t;
+    Array.prototype.forEach.call($('tipos-p').children, function (b) { b.classList.toggle('sel', b.dataset.tp === t); });
+  }
+  $('tipos-p').addEventListener('click', function (e) { var b = e.target.closest('[data-tp]'); if (b) { elegirTipo(b.dataset.tp); msg('m-inicio', ''); } });
+  $('rfc').addEventListener('input', function () { var n = normRFC(this.value).length; if (!estado.tipo && (n === 12 || n === 13)) elegirTipo(n === 12 ? 'Moral' : 'Física'); });
+
+  google.script.run.withSuccessHandler(function (c) {
+    CAT = c;
+    $('tit').textContent = 'Factura — ' + c.negocio;
+    document.title = 'Solicitar factura — ' + c.negocio;
+    $('folio-pre').textContent = '#' + (c.tpv || '1') + '-';
+    opciones($('pago'), c.formasPago, false, 'Elige…');
+    opciones($('uso'), c.usos, true);
+    autoInicio();
+  }).withFailureHandler(function () { msg('m-inicio', 'No se pudo cargar la página. Recarga.'); }).getCatalogos();
+  mejorarSubida($('foto'));
+  $('rfc').addEventListener('keydown', function (e) { if (e.key === 'Enter') continuarRFC(); });
+</script>
+</body>
+</html>

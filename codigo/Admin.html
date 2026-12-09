@@ -1,0 +1,128 @@
+<? if (esDuena_(clave) || (claveOk_(clave) && !id)) { var panel = HtmlService.createTemplateFromFile('PanelAdmin'); panel.clave = clave; ?><?!= panel.evaluate().getContent() ?><? } else { ?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --c:#1f4e5f; --ok:#1e6b3a; --no:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#f4f5f6; color:#111; font-size:20px; line-height:1.4; }
+  header { background:var(--c); color:#fff; padding:18px 16px; font-size:22px; font-weight:700; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  .fila { margin:4px 0; }
+  .fila b { display:inline-block; min-width:110px; }
+  .grande { font-size:24px; font-weight:700; margin:0 0 10px; }
+  button { width:100%; padding:20px; font-size:22px; font-weight:700; border:0; border-radius:12px; color:#fff; margin-top:14px; cursor:pointer; }
+  .ok { background:var(--ok); }
+  .no { background:var(--no); }
+  .sec { background:#e3e8ea; color:#1f4e5f; font-size:19px; padding:14px; }
+  button:disabled { opacity:.6; }
+  textarea { width:100%; font-size:20px; padding:12px; border:2px solid #999; border-radius:10px; min-height:110px; }
+  .aviso { padding:16px; border-radius:12px; font-size:21px; margin-top:14px; }
+  .aviso.ok { background:#e5f4ea; color:var(--ok); }
+  .aviso.no { background:#fde8e7; color:var(--no); }
+  a { color:var(--c); }
+  .vacio { text-align:center; font-size:22px; padding:30px 10px; }
+</style>
+</head>
+<body>
+<header>Facturas — Restaurante El Permachan</header>
+<main id="app"><div class="card">Cargando…</div></main>
+
+<script>
+  var D = JSON.parse(<?= JSON.stringify({ k: clave, id: id, accion: accion }) ?>);
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function datos(s) {
+    return '<div class="fila"><b>Cliente:</b> ' + esc(s.nombre || '(sin nombre)') + '</div>' +
+      '<div class="fila"><b>RFC:</b> ' + esc(s.rfc) + '</div>' +
+      '<div class="fila"><b>Ticket:</b> ' + esc(s.folio) + '</div>' +
+      '<div class="fila"><b>Fecha:</b> ' + esc(s.fecha) + '</div>' +
+      '<div class="fila"><b>Correo:</b> ' + esc(s.email) + '</div>' +
+      (s.foto ? '<button class="sec ver" data-id="' + esc(s.id) + '" data-c="foto">📷 Ver foto del ticket</button>' : '') +
+      (s.constancia ? '<button class="sec ver" data-id="' + esc(s.id) + '" data-c="constancia">📄 Ver constancia</button>' : '') +
+      '<div class="visor" data-visor="' + esc(s.id) + '"></div>' +
+      (s.comentario ? '<div class="fila"><b>Comentario:</b> ' + esc(s.comentario) + '</div>' : '');
+  }
+  // Ver ticket / constancia sin entrar a Google Drive (funciona en cualquier navegador)
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('button.ver') : null;
+    if (!b) return;
+    var visor = document.querySelector('[data-visor="' + b.dataset.id + '"]');
+    var txt = b.textContent; b.disabled = true; b.textContent = 'Abriendo…';
+    google.script.run.withSuccessHandler(function (r) {
+      b.disabled = false; b.textContent = txt;
+      if (!r || r.ok === false) { visor.innerHTML = '<div class="aviso no">' + esc(r && r.error) + '</div>'; return; }
+      var bytes = atob(r.base64), arr = new Uint8Array(bytes.length);
+      for (var i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([arr], { type: r.tipo }));
+      var h = '';
+      if (/^image\//.test(r.tipo)) h += '<img src="' + url + '" alt="" style="width:100%;border-radius:10px;margin-top:12px;border:1px solid #ccc">';
+      h += '<p style="font-size:19px"><a href="' + url + '" target="_blank">🔍 Abrir en grande</a> &nbsp; · &nbsp; <a href="' + url + '" download="' + esc(r.nombre) + '">⬇️ Descargar</a></p>';
+      visor.innerHTML = h;
+    }).withFailureHandler(function (e) {
+      b.disabled = false; b.textContent = txt;
+      visor.innerHTML = '<div class="aviso no">No se pudo abrir el archivo. ' + esc(e && e.message) + '</div>';
+    }).adminArchivo(D.k, b.dataset.id, b.dataset.c);
+  });
+
+  function error(msg) { $('app').innerHTML = '<div class="aviso no">' + esc(msg) + '</div>'; }
+  function run(fn, args, ok) {
+    var r = google.script.run.withSuccessHandler(function (res) { if (res && res.ok === false) error(res.error); else ok(res); })
+      .withFailureHandler(function (e) { error('Ha habido un problema. Vuelve a intentarlo. ' + (e && e.message ? e.message : '')); });
+    r[fn].apply(r, args);
+  }
+
+  // ---- Una solicitud: confirmar enviada o rechazar ----
+  function pantallaSolicitud(s, accion) {
+    var h = '<div class="card"><p class="grande">Solicitud ' + esc(s.id) + '</p>' + datos(s) + '</div>';
+    if (s.estado !== 'Pendiente') {
+      h += '<div class="aviso ok">Esta solicitud ya está marcada como <b>' + esc(s.estado) + '</b>. No hay que hacer nada más.</div>';
+    } else if (accion === 'Rechazada') {
+      h += '<div class="card"><p class="grande">¿Por qué no se puede facturar?</p>' +
+        '<textarea id="motivo" placeholder="Ej.: el ticket es de otro mes, falta la constancia, el RFC no coincide…"></textarea>' +
+        '<button class="no" id="b-no">❌ Rechazar y avisar al cliente</button></div>';
+    } else {
+      h += '<button class="ok" id="b-ok">✅ Sí, ya envié la factura</button>' +
+        '<p style="font-size:17px;color:#555">Al pulsar, al cliente le llega un correo avisándole.</p>';
+    }
+    h += '<button class="sec" onclick="pantallaLista()">Ver todas las pendientes</button>';
+    $('app').innerHTML = h;
+    if ($('b-ok')) $('b-ok').onclick = function () { cambiar(s, 'Enviada', ''); };
+    if ($('b-no')) $('b-no').onclick = function () { cambiar(s, 'Rechazada', $('motivo').value); };
+  }
+  function cambiar(s, estado, motivo) {
+    var b = $(estado === 'Enviada' ? 'b-ok' : 'b-no'); b.disabled = true; b.textContent = 'Guardando…';
+    run('adminCambiarEstado', [D.k, s.id, estado, motivo], function () {
+      $('app').innerHTML = '<div class="aviso ok">¡Listo! La solicitud ' + esc(s.id) + ' de ' + esc(s.nombre || s.rfc) +
+        ' quedó como <b>' + (estado === 'Enviada' ? 'Enviada' : 'Rechazada') + '</b> y el cliente ya recibió el aviso.</div>' +
+        '<button class="sec" onclick="pantallaLista()">Ver las demás pendientes</button>';
+    });
+  }
+
+  // ---- Lista de pendientes ----
+  function pantallaLista() {
+    $('app').innerHTML = '<div class="card">Cargando pendientes…</div>';
+    run('adminPendientes', [D.k], function (r) {
+      if (!r.lista.length) { $('app').innerHTML = '<div class="card vacio">🎉 No hay facturas pendientes.</div>'; return; }
+      var h = '<p class="grande">Pendientes: ' + r.lista.length + '</p>';
+      r.lista.forEach(function (s, i) {
+        h += '<div class="card"><p class="grande" style="font-size:21px">' + esc(s.nombre || s.rfc || s.id) + '</p>' + datos(s) +
+          '<button class="ok" data-i="' + i + '" data-a="Enviada">✅ Ya envié la factura</button>' +
+          '<button class="sec" data-i="' + i + '" data-a="Rechazada">No se puede facturar</button></div>';
+      });
+      $('app').innerHTML = h;
+      Array.prototype.forEach.call(document.querySelectorAll('button[data-i]'), function (b) {
+        b.onclick = function () { pantallaSolicitud(r.lista[Number(b.dataset.i)], b.dataset.a); window.scrollTo(0, 0); };
+      });
+    });
+  }
+
+  if (D.id) run('adminDetalle', [D.k, D.id], function (r) { pantallaSolicitud(r.s, D.accion); });
+  else pantallaLista();
+</script>
+</body>
+</html>
+<? } ?>
