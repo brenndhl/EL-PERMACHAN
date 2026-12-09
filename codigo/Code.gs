@@ -145,7 +145,27 @@ function resumenSolicitud_(s) {
   const f = s['Fecha solicitud'];
   return { id: s['ID'], fecha: f instanceof Date ? Utilities.formatDate(f, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') : String(f || ''),
     rfc: s['RFC'], nombre: s['Nombre o razón social'], email: s['Email'], folio: s['Folio ticket'], pago: s['Forma de pago'],
-    uso: s['Uso CFDI'], foto: s['Foto ticket'], constancia: s['Constancia'], comentario: s['Comentario'], estado: s['Estado'] };
+    uso: s['Uso CFDI'], foto: s['Foto ticket'], constancia: s['Constancia'], comentario: s['Comentario'], estado: s['Estado'],
+    whatsapp: tel10_(s['WhatsApp']) };
+}
+
+/** Teléfono de México a 10 dígitos ('' si no lo es). Acepta +52 / 521 delante, espacios y guiones. */
+function tel10_(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length === 13 && d.indexOf('521') === 0) d = d.slice(3);
+  else if (d.length === 12 && d.indexOf('52') === 0) d = d.slice(2);
+  return d.length === 10 ? d : '';
+}
+
+/** Columna (1-based) de la hoja Solicitudes con esa cabecera; si no existe, la añade al final.
+ *  Se busca por nombre para no pisar columnas que se hayan añadido a mano en la hoja. */
+function colSol_(sh, nombre) {
+  const n = sh.getLastColumn();
+  const cab = n ? sh.getRange(1, 1, 1, n).getValues()[0].map(String) : [];
+  const i = cab.indexOf(nombre);
+  if (i >= 0) return i + 1;
+  sh.getRange(1, n + 1).setValue(nombre).setFontWeight('bold').setBackground('#1f4e5f').setFontColor('#ffffff');
+  return n + 1;
 }
 
 /** Lista de solicitudes pendientes (más antiguas primero). */
@@ -220,8 +240,9 @@ function adminCambiarEstado(k, id, estado, motivo) {
 function buscarSolicitud_(id) {
   const sh = hoja_(HOJAS.SOLICITUDES);
   if (sh.getLastRow() < 2 || !id) return null;
-  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, COL_SOLICITUDES.length).getValues();
-  for (let i = 0; i < vals.length; i++) if (String(vals[i][0]) === String(id)) return { fila: i + 2, datos: objeto_(COL_SOLICITUDES, vals[i]) };
+  const cab = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), COL_SOLICITUDES.length)).getValues()[0].map((h, i) => String(h) || COL_SOLICITUDES[i] || '');
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, cab.length).getValues();
+  for (let i = 0; i < vals.length; i++) if (String(vals[i][0]) === String(id)) return { fila: i + 2, datos: objeto_(cab, vals[i]) };
   return null;
 }
 
@@ -275,6 +296,9 @@ function enviarSolicitud(p) {
     if (FORMAS_PAGO.indexOf(t.formaPago) < 0) return { ok: false, error: 'Elige la forma de pago.' };
     const hoy = new Date();
     if (!t.foto || !t.foto.base64) return { ok: false, error: 'Adjunta la foto del ticket.' };
+    // WhatsApp (opcional): además del correo, la factura se le manda por WhatsApp a ese número.
+    const whatsapp = t.porWhatsapp ? tel10_(t.whatsapp) : '';
+    if (t.porWhatsapp && !whatsapp) return { ok: false, error: 'Escribe tu número de WhatsApp a 10 dígitos, por ejemplo 477 123 4567.' };
     if (folioDuplicado_(folio)) return { ok: false, error: 'Ya existe una solicitud para el ticket ' + folio + '. Si es un error, escríbenos a ' + conf.RESPONDER_A + '.' };
 
     let cliente = buscarCliente_(rfc);
@@ -323,7 +347,12 @@ function enviarSolicitud(p) {
         ? '[Enviar a otro correo: ' + emailEnvio + ' — registrado: ' + d['Email'] + '] ' : '') + String(t.comentario || '').slice(0, 500), 'Origen': 'Web', 'Estado': 'Pendiente', 'Fecha estado': hoy,
       'Fecha emitida': '', 'Notas / motivo': '', 'Último aviso': 'Pendiente'
     };
-    agregarFila_(hoja_(HOJAS.SOLICITUDES), COL_SOLICITUDES, sol);
+    const shSol = hoja_(HOJAS.SOLICITUDES);
+    agregarFila_(shSol, COL_SOLICITUDES, sol);
+    if (whatsapp) {
+      shSol.getRange(shSol.getLastRow(), colSol_(shSol, 'WhatsApp')).setNumberFormat('@').setValue(whatsapp);
+      sol['WhatsApp'] = whatsapp;
+    }
     avisarAdminNueva_(sol, d, !p.nuevo ? '' : ' (cliente nuevo)');
     avisarCliente_(sol, 'Pendiente');
     return { ok: true, id: sol.ID, email: enmascararEmail(sol['Email']) };
@@ -821,7 +850,7 @@ function avisarAdminNueva_(s, cliente, extra) {
     ['ID', s['ID']], ['RFC', s['RFC']], ['Nombre o razón social', s['Nombre o razón social']],
     ['Tipo', cliente['Tipo'] || ''], ['CP fiscal', cliente['CP fiscal'] || '—'],
     ['Régimen fiscal', nombreCatalogo_(cliente['Régimen fiscal'], REGIMENES)], ['Uso CFDI', nombreCatalogo_(s['Uso CFDI'], USOS_CFDI)],
-    ['Enviar factura a', s['Email']], ['Folio ticket', s['Folio ticket']], ['Forma de pago', s['Forma de pago']],
+    ['Enviar factura a', s['Email']], ['WhatsApp', s['WhatsApp'] ? s['WhatsApp'] + ' (mandarla también por WhatsApp)' : '—'], ['Folio ticket', s['Folio ticket']], ['Forma de pago', s['Forma de pago']],
     ['Comentario', s['Comentario'] || '—'], ['Notas', s['Notas / motivo'] || '—']
   ].map(([k, v]) => '<tr><td><b>' + esc_(k) + '</b></td><td>' + esc_(v) + '</td></tr>').join('');
   // Si el cliente pidió la factura en otro correo, se avisa bien grande para que no se mande al registrado.
@@ -829,12 +858,23 @@ function avisarAdminNueva_(s, cliente, extra) {
   const avisoOtro = otro ? '<p style="background:#fff3cd;border:3px solid #b3261e;border-radius:10px;padding:14px;font-size:20px">' +
     '⚠️ <b>Manda esta factura a: ' + esc_(otro[1]) + '</b><br><span style="font-size:16px">NO al correo registrado (' + esc_(otro[2]) + '). ' +
     'Si la mandas desde tu programa de facturación, cambia ahí el correo del cliente para esta factura.</span></p>' : '';
-  const html = avisoOtro + '<p>Nueva solicitud de factura' + esc_(extra || '') + ':</p>' +
+  const wa = tel10_(s['WhatsApp']);
+  const avisoWa = wa ? '<p style="background:#e7f8ee;border:3px solid #1e8a4c;border-radius:10px;padding:14px;font-size:20px">' +
+    '💬 <b>El cliente quiere su factura también por WhatsApp: ' + esc_(wa) + '</b><br><span style="font-size:16px">Mándala por correo como siempre y además ' +
+    '<a href="' + esc_(enlaceWhatsApp_(wa, s)) + '">abre su WhatsApp aquí</a> y adjunta el PDF (📎).</span></p>' : '';
+  const html = avisoOtro + avisoWa + '<p>Nueva solicitud de factura' + esc_(extra || '') + ':</p>' +
     '<table border="1" cellpadding="6" style="border-collapse:collapse">' + filas +
     '<tr><td><b>Foto ticket</b></td><td>' + celdaFoto + '</td></tr>' +
     '<tr><td><b>Constancia</b></td><td>' + celdaConst + '</td></tr></table>' +
     botonesAdmin_(s['ID']);
-  enviarCorreo_(conf.CORREOS_AVISO, (otro ? '⚠️ OTRO CORREO — ' : '') + 'Nueva solicitud de factura ' + s['ID'] + ' — ' + s['RFC'], html, adj);
+  enviarCorreo_(conf.CORREOS_AVISO, (otro ? '⚠️ OTRO CORREO — ' : '') + (wa ? '💬 WHATSAPP — ' : '') + 'Nueva solicitud de factura ' + s['ID'] + ' — ' + s['RFC'], html, adj);
+}
+
+/** Enlace wa.me al cliente con el mensaje ya escrito (el PDF se adjunta a mano en WhatsApp). */
+function enlaceWhatsApp_(tel, s) {
+  const msg = 'Hola, le enviamos su factura del ticket ' + s['Folio ticket'] + ' de ' + cfg_().NOMBRE_NEGOCIO +
+    '. También se la mandamos a su correo. ¡Gracias por su preferencia!';
+  return 'https://wa.me/52' + tel + '?text=' + encodeURIComponent(msg);
 }
 
 /** Botones grandes del correo de aviso: marcar como enviada / rechazar / ver pendientes. */
@@ -854,7 +894,8 @@ function avisarCliente_(s, estado) {
   const conf = cfg_();
   const base = 'tu solicitud de factura <b>' + esc_(s['ID']) + '</b> (ticket ' + esc_(s['Folio ticket']) + ')';
   const textos = {
-    'Pendiente': ['Hemos recibido tu solicitud de factura', '<p>Hola, hemos recibido ' + base + '. Te avisaremos cuando esté emitida.</p>'],
+    'Pendiente': ['Hemos recibido tu solicitud de factura', '<p>Hola, hemos recibido ' + base + '. Te avisaremos cuando esté emitida.</p>' +
+      (tel10_(s['WhatsApp']) ? '<p>Además de a este correo, te la mandaremos por WhatsApp al ' + esc_(tel10_(s['WhatsApp'])) + '.</p>' : '')],
     'Emitida': ['Tu factura está emitida', '<p>Hola, ' + base + ' ya está emitida. En breve recibirás el PDF y el XML en este correo.</p>'],
     'Enviada': ['Te hemos enviado tu factura', '<p>Hola, la factura de ' + base + ' se ha enviado a este correo. Si no la ves, revisa la carpeta de spam.</p>'],
     'Rechazada': ['No hemos podido emitir tu factura', '<p>Hola, no hemos podido emitir la factura de ' + base + '.</p><p>Motivo: ' +

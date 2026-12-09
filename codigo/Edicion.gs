@@ -70,7 +70,7 @@ const TIPOS_EDIT_ = {
   },
   solicitud: {
     nombre: 'Solicitud de factura', hoja: () => hoja_(HOJAS.SOLICITUDES), soloPanel: true,
-    campos: [['folio', 'Folio del ticket', 'folio', 'Folio ticket'], ['email', 'Correo donde se envía', 'email', 'Email'], ['pago', 'Forma de pago', 'sel', 'Forma de pago', FORMAS_PAGO],
+    campos: [['folio', 'Folio del ticket', 'folio', 'Folio ticket'], ['email', 'Correo donde se envía', 'email', 'Email'], ['whatsapp', 'WhatsApp del cliente (10 dígitos)', 'tel', 'WhatsApp'], ['pago', 'Forma de pago', 'sel', 'Forma de pago', FORMAS_PAGO],
       ['uso', 'Uso del CFDI', 'sel', 'Uso CFDI', USOS_CFDI.map(u => u[0])], ['comentario', 'Comentario', 'largo', 'Comentario'], ['notas', 'Notas / motivo', 'largo', 'Notas / motivo']],
     resumen: r => r['ID'] + ' · ' + r['Nombre o razón social'] + ' · ticket ' + r['Folio ticket']
   }
@@ -164,6 +164,12 @@ function registroGuardar(k, tipo, id, datos, cajera) {
     } catch (e) { return { ok: false, error: e.message }; }
     if (!texto.length) return { ok: true, sinCambios: true, mensaje: 'No había nada que cambiar.' };
     if (tipo === 'proveedor' && cambios['Teléfono'] !== undefined) { const tt = telefonosProv_(cambios['Teléfono']); if (tt.error) return { ok: false, error: tt.error }; }
+    if (tipo === 'solicitud' && cambios['WhatsApp'] !== undefined) {
+      const w = tel10_(cambios['WhatsApp']);
+      if (String(cambios['WhatsApp']).trim() && !w) return { ok: false, error: 'WhatsApp: escribe 10 dígitos, por ejemplo 477 123 4567.' };
+      cambios['WhatsApp'] = w;
+      if (w && f.cab.indexOf('WhatsApp') < 0) { colSol_(f.sh, 'WhatsApp'); f.cab.push('WhatsApp'); }
+    }
     if (tipo === 'pago' && cambios['Estado'] === 'Pendiente') cambios['Fecha pago'] = '';
     if (tipo === 'pago' && cambios['Estado'] === 'Pagado' && !(f.d['Fecha pago'] instanceof Date) && !cambios['Fecha pago']) cambios['Fecha pago'] = new Date();
     if (tipo === 'pedido' && cambios['Estado'] === 'Recibido' && !(f.d['Fecha recibido'] instanceof Date)) { cambios['Fecha recibido'] = new Date(); cambios['Recibido por'] = p.quien; }

@@ -247,16 +247,19 @@
       '<div class="meta">' + esc(s.id) + ' · ticket ' + esc(s.folio || '—') + ' · ' + esc(s.fecha) +
       (dias ? ' · <span class="' + (tarde ? 'tarde' : '') + '">' + dias + '</span>' : '') + '</div></div>' +
       '<span class="chips"><span class="badge b-' + esc(s.estado) + '">' + esc(s.estado || '—') + '</span>' +
-      (s.factura ? '<span class="pago p-pagada">🧾 Factura subida</span>' : '') + (s.porDefinir ? (s.pagada ? '<span class="pago p-pagada">💰 Pagada ' + esc(s.fechaPago) + '</span>' + (s.complemento ? '<span class="pago p-pagada">📎 Complemento</span>' : '<span class="pago p-cobrar">⏳ Falta complemento</span>') : '<span class="pago p-cobrar">💰 Por cobrar</span>') : '') +
+      (s.factura ? '<span class="pago p-pagada">🧾 Factura subida</span>' : '') + (s.whatsapp ? '<span class="pago p-pagada">💬 WhatsApp</span>' : '') + (s.porDefinir ? (s.pagada ? '<span class="pago p-pagada">💰 Pagada ' + esc(s.fechaPago) + '</span>' + (s.complemento ? '<span class="pago p-pagada">📎 Complemento</span>' : '<span class="pago p-cobrar">⏳ Falta complemento</span>') : '<span class="pago p-cobrar">💰 Por cobrar</span>') : '') +
       '</span></div>' +
       '<div class="det">' +
-      fila('RFC', s.rfc) + fila('Correo', s.email) + fila('Forma de pago', s.pago) + fila('Uso CFDI', s.uso) +
+      fila('RFC', s.rfc) + fila('Correo', s.email) + (s.whatsapp ? fila('WhatsApp', s.whatsapp + ' (la quiere también por WhatsApp)') : '') + fila('Forma de pago', s.pago) + fila('Uso CFDI', s.uso) +
       fila('Origen', s.origen) + (s.fechaEmitida ? fila('Emitida/enviada', s.fechaEmitida) : '') +
       (s.estado !== 'Pendiente' ? fila('Último cambio', s.fechaEstado) : '') +
       (s.comentario ? fila('Comentario', s.comentario) : '') + (s.notas ? fila('Notas / motivo', s.notas) : '') +
       '<div class="acc">' +
       (s.foto ? '<button class="ver" data-ver="' + i + '" data-c="foto">📷 Ticket</button>' : '') +
       (s.constancia ? '<button class="ver" data-ver="' + i + '" data-c="constancia">📄 Constancia</button>' : '') +
+      (s.whatsapp ? '<a class="ver" style="display:inline-block;text-decoration:none;background:#1e8a4c;color:#fff" target="_blank" rel="noopener" href="' +
+        esc('https://wa.me/52' + s.whatsapp + '?text=' + encodeURIComponent('Hola, le enviamos su factura del ticket ' + s.folio + ' de Restaurante El Permachan. También se la mandamos a su correo. ¡Gracias por su preferencia!')) +
+        '">💬 WhatsApp</a>' : '') +
       (s.factura ? '<button class="ver" data-ver="' + i + '" data-c="fpdf">🧾 Factura PDF</button><button class="ver" data-ver="' + i + '" data-c="fxml">🧾 XML</button>' : '') +
       '</div><div class="visor" id="v' + i + '"></div>' +
       '<div class="acc">' + acciones(s, i) + '<button class="x-re" data-edit="solicitud" data-id="' + esc(s.id) + '">✏️ Corregir o borrar</button></div><div data-ez="solicitud-' + esc(s.id) + '"></div><div id="r' + i + '"></div></div></div>';

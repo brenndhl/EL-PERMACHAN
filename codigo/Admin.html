@@ -24,6 +24,7 @@
   .aviso.ok { background:#e5f4ea; color:var(--ok); }
   .aviso.no { background:#fde8e7; color:var(--no); }
   a { color:var(--c); }
+  a.wa { display:block; text-align:center; background:#1e8a4c; color:#fff; text-decoration:none; padding:16px; font-size:21px; font-weight:700; border-radius:12px; margin-top:12px; }
   .vacio { text-align:center; font-size:22px; padding:30px 10px; }
 </style>
 </head>
@@ -41,10 +42,17 @@
       '<div class="fila"><b>Ticket:</b> ' + esc(s.folio) + '</div>' +
       '<div class="fila"><b>Fecha:</b> ' + esc(s.fecha) + '</div>' +
       '<div class="fila"><b>Correo:</b> ' + esc(s.email) + '</div>' +
+      (s.whatsapp ? '<div class="fila"><b>WhatsApp:</b> ' + esc(s.whatsapp) + ' — <b>también quiere la factura por WhatsApp</b></div>' +
+        '<a class="wa" href="' + esc(enlaceWa(s)) + '" target="_blank" rel="noopener">💬 Mandar por WhatsApp</a>' +
+        '<p style="font-size:16px;color:#555;margin:6px 0 0">Se abre su chat con el mensaje escrito: adjunta el PDF de la factura con el clip 📎 y envía.</p>' : '') +
       (s.foto ? '<button class="sec ver" data-id="' + esc(s.id) + '" data-c="foto">📷 Ver foto del ticket</button>' : '') +
       (s.constancia ? '<button class="sec ver" data-id="' + esc(s.id) + '" data-c="constancia">📄 Ver constancia</button>' : '') +
       '<div class="visor" data-visor="' + esc(s.id) + '"></div>' +
       (s.comentario ? '<div class="fila"><b>Comentario:</b> ' + esc(s.comentario) + '</div>' : '');
+  }
+  function enlaceWa(s) {
+    return 'https://wa.me/52' + s.whatsapp + '?text=' + encodeURIComponent('Hola, le enviamos su factura del ticket ' + s.folio +
+      ' de Restaurante El Permachan. También se la mandamos a su correo. ¡Gracias por su preferencia!');
   }
   // Ver ticket / constancia sin entrar a Google Drive (funciona en cualquier navegador)
   document.addEventListener('click', function (ev) {
