@@ -387,7 +387,7 @@ function cajaDatos(k) {
     if (!nombres[c]) { nombres[c] = String(nombre).trim(); proveedores[nombres[c]] = ''; }
     if (correo && (pisar || !proveedores[nombres[c]])) proveedores[nombres[c]] = String(correo);
   };
-  try { proveedoresLista_().forEach(p => anadir(p.nombre, p.correo, true)); } catch (err) { Logger.log(err); }
+  try { proveedoresBase_().forEach(p => anadir(p.nombre, p.correo, true)); } catch (err) { Logger.log(err); }
   leerTabla_(hojaPagoProv_()).forEach(r => anadir(r['Proveedor'], r['Correo proveedor'], false));
   leerTabla_(hojaPedidos_()).forEach(r => anadir(r['Proveedor'], '', false));
   let transf = {};

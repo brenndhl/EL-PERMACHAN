@@ -82,7 +82,7 @@ window.EP_PROV = (function () {
       return '<div class="epm-meta">' + esc(h.fecha) + ' · ' + esc(h.folio || '') + ' · ' + esc(mxn(h.total)) + ' · ' + esc(h.estado) + '</div>'; }).join('') + '</details>' : '';
     return '<div class="epm-card"><div class="epm-top"><div><b>' + esc(p.nombre) + '</b>' +
       '<div class="epm-meta">' + (p.correo ? '✉️ ' + esc(p.correo) : '✉️ <i>sin correo para facturas</i>') + '<br>' + (tels ? '📞 ' + tels : '📞 <i>sin teléfono</i>') +
-      (p.notas ? '<br>📝 ' + esc(p.notas) : '') + finfo + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +
+      (p.rfc ? '<br>🪪 RFC ' + esc(p.rfc) : '') + (p.notas ? '<br>📝 ' + esc(p.notas) : '') + finfo + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +
       '<span class="epm-chip' + (!p.correo || !p.tels.length ? ' falta' : '') + '">' + esc(p.tipo) + '</span></div>' +
       '<div class="epm-acc">' +
       (p.correo ? '<a class="epm-rap" title="Escribir correo" href="mailto:' + esc(p.correo) + '?subject=' + asunto + '" target="_blank">✉️</a>' : '') +
@@ -97,6 +97,7 @@ window.EP_PROV = (function () {
     dest.innerHTML = '<div class="epm-card"><b>' + (p.id ? 'Editar proveedor' : 'Nuevo proveedor') + '</b>' +
       '<label class="epm-lab">Nombre del proveedor</label><input class="epm-in" data-f="nombre" value="' + esc(p.nombre || '') + '" placeholder="Ej. Distribuidora Bahía Kino">' +
       '<label class="epm-lab">Tipo</label><select class="epm-in" data-f="tipo">' + tipos + '</select>' +
+      '<label class="epm-lab">RFC (opcional: liga sus facturas aunque cambien de nombre o correo)</label><input class="epm-in" data-f="rfc" value="' + esc(p.rfc || '') + '" placeholder="Ej. VAJE530928PW5" autocapitalize="characters">' +
       '<label class="epm-lab">Correo para facturas</label><input class="epm-in" type="email" data-f="correo" value="' + esc(p.correo || '') + '" placeholder="facturas@proveedor.com">' +
       '<label class="epm-lab">Teléfono / WhatsApp para facturas <span style="font-weight:400">(10 dígitos; varios separados por « · » o coma; pon «WhatsApp» junto al que lo tenga)</span></label>' +
       '<input class="epm-in" data-f="telefono" inputmode="tel" value="' + esc(p.telefono || '') + '" placeholder="Ej. Ventas 477 854 5000 (WhatsApp) · Oficina 477 641 5002">' +
@@ -105,7 +106,7 @@ window.EP_PROV = (function () {
     var v = function (k) { return dest.querySelector('[data-f=' + k + ']'); };
     v('x').onclick = function () { dest.innerHTML = ''; };
     v('ok').onclick = function () {
-      var d = { id: p.id || '', nombre: v('nombre').value, tipo: v('tipo').value, correo: v('correo').value, telefono: v('telefono').value, notas: v('notas').value };
+      var d = { id: p.id || '', nombre: v('nombre').value, tipo: v('tipo').value, correo: v('correo').value, telefono: v('telefono').value, notas: v('notas').value, rfc: v('rfc').value };
       run('proveedorGuardar', [S.K, d, S.cajera()], function (res) {
         dest.innerHTML = '<div class="epm-msg ok">' + esc(res.mensaje) + '</div>';
         setTimeout(function () { dest.innerHTML = ''; }, 2500); cargar();

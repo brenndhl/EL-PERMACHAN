@@ -6,7 +6,8 @@
  ****************************************************************/
 
 const HOJA_PROV_ = 'Proveedores';
-const COL_PROV = ['ID', 'Nombre', 'Tipo', 'Correo facturas', 'Teléfono', 'Notas', 'Actualizado el', 'Actualizado por'];
+const COL_PROV = ['ID', 'Nombre', 'Tipo', 'Correo facturas', 'Teléfono', 'Notas', 'Actualizado el', 'Actualizado por', 'RFC'];
+const RFC_RE_ = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 const TIPOS_PROV_ = ['Gas', 'Pollo', 'Marisco', 'Mercancía', 'Internet', 'Otro'];
 
 // Datos que ya teníamos (dic 2026). Los que faltan quedan apuntados para completarlos.
@@ -53,14 +54,20 @@ function filaProv_(r) {
   const wa = nums.filter(n => n.wa)[0] || nums[0];
   return { id: String(r['ID']), nombre: String(r['Nombre'] || ''), tipo: String(r['Tipo'] || 'Otro'), correo: String(r['Correo facturas'] || ''),
     telefono: String(r['Teléfono'] || ''), notas: String(r['Notas'] || ''), actualizado: fmtFecha_(r['Actualizado el'], true), por: String(r['Actualizado por'] || ''),
-    whatsapp: wa ? '52' + wa.num : '', tels: nums.map(n => ({ num: n.num, texto: n.texto })) };
+    whatsapp: wa ? '52' + wa.num : '', tels: nums.map(n => ({ num: n.num, texto: n.texto })), rfc: String(r['RFC'] || '').trim().toUpperCase() };
+}
+
+/** Proveedores tal cual están en la hoja (sin facturas). */
+function proveedoresBase_() {
+  return leerTabla_(hojaProveedores_()).filter(r => r['ID'] && r['Nombre']).map(filaProv_);
 }
 
 function proveedoresLista_() {
+  const lista = proveedoresBase_();
   let fp = {};
-  try { fp = facturasProvResumen_(); } catch (e) { Logger.log(e); }
-  return leerTabla_(hojaProveedores_()).filter(r => r['ID'] && r['Nombre']).map(filaProv_)
-    .map(p => { const f = fp[claveNombre_(p.nombre)]; p.facturas = f ? { n: f.n, ultima: f.ultima, hist: f.hist } : null; return p; })
+  try { fp = facturasProvResumen_(lista); } catch (e) { Logger.log(e); }
+  return lista
+    .map(p => { const f = fp[p.id]; p.facturas = f ? { n: f.n, ultima: f.ultima, hist: f.hist } : null; return p; })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
@@ -69,7 +76,7 @@ function nombreProveedor_(nombre) {
   const k = claveNombre_(nombre);
   if (!k) return String(nombre || '').trim();
   try {
-    const p = proveedoresLista_().filter(x => claveNombre_(x.nombre) === k)[0];
+    const p = proveedoresBase_().filter(x => claveNombre_(x.nombre) === k)[0];
     if (p) return p.nombre;
   } catch (e) { Logger.log(e); }
   return String(nombre || '').trim();
@@ -96,6 +103,8 @@ function proveedorGuardar(k, p, cajera) {
   const t = telefonosProv_(tel);
   if (t.error) return { ok: false, error: t.error };
   const notas = String(p.notas || '').trim().slice(0, 500);
+  const rfc = String(p.rfc || '').replace(/[\s-]/g, '').toUpperCase();
+  if (rfc && !RFC_RE_.test(rfc)) return { ok: false, error: 'El RFC no es válido (12 o 13 caracteres, p. ej. VAJE530928PW5).' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const sh = hojaProveedores_(), v = sh.getDataRange().getValues();
@@ -104,7 +113,7 @@ function proveedorGuardar(k, p, cajera) {
       if (String(v[i][0]) !== String(p.id || '') && v[i][0] && claveNombre_(v[i][iN]) === clave)
         return { ok: false, error: 'Ya existe el proveedor «' + v[i][iN] + '». Edítalo en vez de crear otro.' };
     }
-    const datos = { 'Nombre': nombre, 'Tipo': tipo, 'Correo facturas': correo, 'Teléfono': tel, 'Notas': notas, 'Actualizado el': new Date(), 'Actualizado por': quien };
+    const datos = { 'Nombre': nombre, 'Tipo': tipo, 'Correo facturas': correo, 'Teléfono': tel, 'Notas': notas, 'Actualizado el': new Date(), 'Actualizado por': quien, 'RFC': rfc };
     if (p.id) {
       for (let i = 1; i < v.length; i++) if (String(v[i][0]) === String(p.id)) {
         actualizarFila_(sh, COL_PROV, i + 1, datos);

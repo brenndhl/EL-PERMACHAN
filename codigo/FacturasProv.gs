@@ -80,13 +80,47 @@ function erroresFactura_(d, tienePdf) {
 }
 
 /** Proveedor de la lista por RFC emisor o por correo del remitente; si no, «Proveedor nuevo». */
-function proveedorDeFactura_(rfcEmisor, remitente, nombreEmisor) {
-  const k = String(remitente || '').toLowerCase();
+/** Proveedor de la lista que corresponde a una factura: 1) RFC, 2) correo remitente, 3) nombre guardado o del XML, 4) nombre parecido. */
+function provDeFactura_(lista, rfcEmisor, remitente, nombreEmisor, nombreGuardado) {
+  const rfc = String(rfcEmisor || '').trim().toUpperCase(), rem = String(remitente || '').toLowerCase();
+  const kG = claveNombre_(String(nombreGuardado || '').replace(/^Proveedor nuevo:\s*/i, '')), kE = claveNombre_(nombreEmisor);
+  const parecido = p => { const k = claveNombre_(p.nombre); return k.length > 4 && [kG, kE].some(x => x.length > 4 && (x.indexOf(k) >= 0 || k.indexOf(x) >= 0)); };
+  return (rfc && lista.filter(p => p.rfc === rfc)[0]) ||
+    lista.filter(p => p.correo && p.correo.split(/[,;\s]+/).some(c => c && rem.indexOf(c.toLowerCase()) >= 0))[0] ||
+    lista.filter(p => { const k = claveNombre_(p.nombre); return k && (k === kG || k === kE); })[0] ||
+    lista.filter(parecido)[0] || null;
+}
+
+function esNoResponder_(correo) { return /no-?reply|no-?respon|notificaci|facturacion@.*(sat|pac)|mailer-daemon/i.test(String(correo || '')); }
+
+/** Proveedor de la factura; si no existe en la lista, lo da de alta (Tipo «Otro», con RFC y el correo del remitente). */
+function proveedorDeFactura_(rfcEmisor, remitente, nombreEmisor, idFactura) {
   let lista = [];
-  try { lista = proveedoresLista_(); } catch (e) { Logger.log(e); }
-  const p = lista.filter(x => x.correo && k.indexOf(x.correo.toLowerCase()) >= 0)[0] ||
-            lista.filter(x => claveNombre_(x.nombre) === claveNombre_(nombreEmisor))[0];
-  return p ? p.nombre : 'Proveedor nuevo: ' + (nombreEmisor || rfcEmisor);
+  try { lista = proveedoresBase_(); } catch (e) { Logger.log(e); }
+  const p = provDeFactura_(lista, rfcEmisor, remitente, nombreEmisor, '');
+  if (p) return p.nombre;
+  const nombre = String(nombreEmisor || rfcEmisor || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!nombre) return 'Proveedor nuevo';
+  try {
+    const correo = String(remitente || '').replace(/^.*<|>.*$/g, '').trim().toLowerCase();
+    const id = sigId_('SIG_PROV', 'PR-');
+    agregarFila_(hojaProveedores_(), COL_PROV, { 'ID': id, 'Nombre': nombre, 'Tipo': 'Otro',
+      'Correo facturas': emailValido_(correo) && !esNoResponder_(correo) ? correo : '', 'Teléfono': '',
+      'Notas': 'Alta automática por factura recibida' + (idFactura ? ' (' + idFactura + ')' : '') + '. Falta poner tipo y teléfono.',
+      'Actualizado el': new Date(), 'Actualizado por': 'Automático (factura)', 'RFC': String(rfcEmisor || '').trim().toUpperCase() });
+    actividad_('Automático', 'Proveedor nuevo', id + ' · ' + nombre);
+    return nombre;
+  } catch (e) { Logger.log('No se pudo dar de alta el proveedor: ' + e); return 'Proveedor nuevo: ' + nombre; }
+}
+
+/** Facturas ya registradas como «Proveedor nuevo: …»: las liga a su proveedor o lo da de alta. */
+function altaProveedoresPendientes_(sh) {
+  const cP = COL_FACT_PROV.indexOf('Proveedor') + 1;
+  leerTabla_(sh).forEach((r, i) => {
+    if (!r['ID'] || !/^Proveedor nuevo/i.test(String(r['Proveedor'])) || String(r['Estado']) === 'No es de proveedor') return;
+    const n = proveedorDeFactura_(r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['ID']);
+    if (!/^Proveedor nuevo/i.test(n)) sh.getRange(i + 2, cP).setValue(n);
+  });
 }
 
 /* ---------------------------- Revisión (cada hora) ---------------------------- */
@@ -113,6 +147,7 @@ function revisarFacturasProveedores() {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     limpiarFacturasNuestras_(hojaFactProv_());
+    altaProveedoresPendientes_(hojaFactProv_());
     const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
     const hilos = GmailApp.search('has:attachment filename:xml -label:"' + ETQ_FACT_REV_ + '" newer_than:30d', 0, 30);
     const sh = hojaFactProv_();
@@ -130,8 +165,9 @@ function revisarFacturasProveedores() {
           const err = erroresFactura_(d, pdfs.length > 0);
           const remit = m.getFrom();
           const f = d.comp.Fecha ? new Date(d.comp.Fecha) : '';
-          agregarFila_(sh, COL_FACT_PROV, { 'ID': sigId_('SIG_FACTPROV', 'FP-'), 'Recibida el': m.getDate(),
-            'Proveedor': proveedorDeFactura_(d.emisor.Rfc, remit, d.emisor.Nombre), 'RFC emisor': d.emisor.Rfc || '', 'Nombre emisor': d.emisor.Nombre || '',
+          const idFP = sigId_('SIG_FACTPROV', 'FP-');
+          agregarFila_(sh, COL_FACT_PROV, { 'ID': idFP, 'Recibida el': m.getDate(),
+            'Proveedor': proveedorDeFactura_(d.emisor.Rfc, remit, d.emisor.Nombre, idFP), 'RFC emisor': d.emisor.Rfc || '', 'Nombre emisor': d.emisor.Nombre || '',
             'UUID': d.uuid, 'Folio': (d.comp.Serie || '') + (d.comp.Folio || ''), 'Fecha factura': f, 'Total': num_(d.comp.Total),
             'Estado': err.length ? 'Con errores' : 'Correcta', 'Errores': err.join(' | '), 'Correo remitente': remit, 'Mensaje ID': m.getId(),
             'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | ') });
@@ -173,19 +209,40 @@ function enviarResumenFacturasProveedores() {
 
 /* ---------------------------- Para la pantalla de Proveedores ---------------------------- */
 
-/** Por proveedor (nombre → última factura) para Administración y Caja. */
-function facturasProvResumen_() {
-  const out = {};
-  leerTabla_(hojaFactProv_()).filter(r => r['ID']).forEach(r => {
+/** Por proveedor (ID → última factura) para Administración y Caja.
+ *  Liga cada factura con su proveedor por RFC (o correo / nombre) y, de paso, apunta el RFC en Proveedores
+ *  y corrige el nombre «Proveedor nuevo: …» en la hoja de facturas para que la próxima vez cuadre directo. */
+function facturasProvResumen_(lista) {
+  lista = lista || proveedoresBase_();
+  const out = {}, rfcNuevo = {}, nombreFix = [];
+  const shF = hojaFactProv_();
+  leerTabla_(shF).forEach((r, i) => {
+    if (!r['ID'] || String(r['Estado']) === 'No es de proveedor') return;
+    const p = provDeFactura_(lista, r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['Proveedor']);
+    if (!p) return;
+    const rfc = String(r['RFC emisor'] || '').trim().toUpperCase();
+    if (!p.rfc && rfc && !lista.some(x => x.rfc === rfc)) rfcNuevo[p.id] = rfc;
+    if (String(r['Proveedor']) !== p.nombre) nombreFix.push([i + 2, p.nombre]);
     const f = r['Fecha factura'] instanceof Date ? r['Fecha factura'] : (r['Recibida el'] instanceof Date ? r['Recibida el'] : null);
-    const k = claveNombre_(r['Proveedor']);
-    const x = out[k] || (out[k] = { n: 0, ultima: null, hist: [] });
+    const x = out[p.id] || (out[p.id] = { n: 0, ultima: null, hist: [] });
     x.n++;
     const item = { id: String(r['ID']), fecha: f ? ymd_(f) : '', ts: f ? f.getTime() : 0, total: num_(r['Total']), estado: String(r['Estado']), errores: String(r['Errores'] || ''), folio: String(r['Folio'] || ''), aviso: String(r['Aviso al proveedor'] || '') ? true : false };
     x.hist.push(item);
     if (!x.ultima || item.ts > x.ultima.ts) x.ultima = item;
   });
   Object.keys(out).forEach(k => { out[k].hist.sort((a, b) => b.ts - a.ts); out[k].hist = out[k].hist.slice(0, 12); });
+  try {
+    const cP = COL_FACT_PROV.indexOf('Proveedor') + 1;
+    nombreFix.forEach(x => shF.getRange(x[0], cP).setValue(x[1]));
+    const ids = Object.keys(rfcNuevo);
+    if (ids.length) {
+      const shP = hojaProveedores_(), v = shP.getDataRange().getValues(), cR = COL_PROV.indexOf('RFC') + 1;
+      for (let i = 1; i < v.length; i++) if (rfcNuevo[String(v[i][0])]) {
+        shP.getRange(i + 1, cR).setValue(rfcNuevo[String(v[i][0])]);
+        lista.filter(p => p.id === String(v[i][0])).forEach(p => { p.rfc = rfcNuevo[p.id]; });
+      }
+    }
+  } catch (e) { Logger.log('No se pudo actualizar RFC/nombre: ' + e); }
   return out;
 }
 
@@ -204,7 +261,7 @@ function facturaProvAvisarProveedor(k, id) {
   const c = cfg_(), sh = hojaFactProv_(), v = leerTabla_(sh);
   for (let i = 0; i < v.length; i++) if (String(v[i]['ID']) === String(id)) {
     const r = v[i];
-    const prov = proveedoresLista_().filter(p => claveNombre_(p.nombre) === claveNombre_(r['Proveedor']))[0];
+    const prov = provDeFactura_(proveedoresBase_(), r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['Proveedor']);
     let para = (prov && prov.correo) || String(r['Correo remitente'] || '').replace(/^.*<|>.*$/g, '');
     if (!emailValido_(para)) return { ok: false, error: 'No tengo un correo válido de este proveedor. Añádelo en Proveedores.' };
     const errs = String(r['Errores'] || '').split(' | ').filter(String);
