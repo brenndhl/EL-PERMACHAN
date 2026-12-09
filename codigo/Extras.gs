@@ -734,12 +734,33 @@ function baseTarjeta_() {
   let desde = '2000-01-01';
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) desde = raw;
   else if (raw) { const dt = new Date(raw); if (!isNaN(dt.getTime())) desde = Utilities.formatDate(dt, hoja_(HOJAS.CONFIG).getParent().getSpreadsheetTimeZone(), 'yyyy-MM-dd'); }   // la hoja Config puede guardarlo como fecha
-  return { monto: num_(c.SALDO_TARJETA_INICIAL), desde: desde, puesto: String(c.SALDO_TARJETA_INICIAL || '').trim() !== '' };
+  // Pagos: si hay SALDO_TARJETA_PAGOS_DESDE (fecha y hora), solo cuentan los pagados DESPUÉS de ese momento
+  // (los de antes ya están en el saldo de Santander que se escribió). Si no, los del día «desde» en adelante.
+  // Se guarda en milisegundos (número) para que la hoja no lo convierta en fecha y pierda los segundos.
+  const rp = c.SALDO_TARJETA_PAGOS_DESDE, ms = rp instanceof Date ? rp.getTime() : Number(String(rp == null ? '' : rp).trim());
+  const pagosDesdeMs = String(rp == null ? '' : rp).trim() !== '' && isFinite(ms) && ms > 0 ? ms : null;
+  return { monto: num_(c.SALDO_TARJETA_INICIAL), desde: desde, pagosDesdeMs: pagosDesdeMs, puesto: String(c.SALDO_TARJETA_INICIAL || '').trim() !== '' };
+}
+/** ¿Este pago ya sale en el saldo de partida? (para no restarlo dos veces) */
+function pagoCuenta_(p, b) {
+  if (b.pagosDesdeMs !== null && p.ts !== null) return p.ts > b.pagosDesdeMs;
+  return p.dia >= b.desde;
+}
+/** Getnet deposita cada corte el siguiente día hábil (lun–vie) de madrugada. Devuelve el día del primer corte
+ *  que todavía NO está en Santander hoy: los cortes de ese día en adelante se suman al saldo que se escribe hoy. */
+function primerCorteSinDepositar_(hoy) {
+  const d = new Date(hoy + 'T12:00:00');
+  const sigHabil = x => { const n = new Date(x.getTime()); do { n.setDate(n.getDate() + 1); } while (n.getDay() === 0 || n.getDay() === 6); return ymd_(n); };
+  for (let i = 0; i < 7; i++) {   // retrocede mientras el corte del día anterior aún no haya llegado
+    const ant = new Date(d.getTime()); ant.setDate(ant.getDate() - 1);
+    if (sigHabil(ant) > hoy) d.setDate(d.getDate() - 1); else break;
+  }
+  return ymd_(d);
 }
 function saldoTarjeta_() {
   const b = baseTarjeta_();
   const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date && ymd_(r['Fecha']) >= b.desde).map(corteFila_);
-  const pagos = pagosPagados_().filter(p => p.dia >= b.desde);
+  const pagos = pagosPagados_().filter(p => pagoCuenta_(p, b));
   const netos = cortes.reduce((a, c) => a + c.cuenta, 0), sp = pagos.reduce((a, p) => a + p.importe, 0);
   const prov = pagos.filter(p => p.tipo !== 'Compra de pedido').reduce((a, p) => a + p.importe, 0);
   return { inicial: b.monto, desde: b.desde, puesto: b.puesto, netos: r2_(netos), pagos: r2_(sp), pagosProveedor: r2_(prov), pagosPedido: r2_(sp - prov),
@@ -750,6 +771,7 @@ function saldoTarjeta_() {
 function pagosPagados_() {
   return leerTabla_(hojaPagoProv_()).filter(r => r['ID'] && r['Estado'] === 'Pagado')
     .map(r => ({ dia: r['Fecha pago'] instanceof Date ? ymd_(r['Fecha pago']) : (r['Fecha solicitud'] instanceof Date ? ymd_(r['Fecha solicitud']) : ''),
+      ts: r['Fecha pago'] instanceof Date ? r['Fecha pago'].getTime() : null,
       importe: num_(r['Importe']), proveedor: r['Proveedor'], concepto: r['Concepto'], tipo: r['Tipo'] || 'Proveedor', id: r['ID'], por: r['Solicitado por'] || '',
       pagado: fmtFecha_(r['Fecha pago'], true) }));
 }
@@ -761,6 +783,7 @@ function pagosPorDia_() {
 
 /** Cortes recientes, resumen del mes y dinero de tarjeta acumulado (para Caja y para el panel). */
 function cortesDatos_() {
+  try { correccionCaja20261209_(); } catch (err) { Logger.log(err); }
   const filas = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date).sort((a, b) => b['Fecha'].getTime() - a['Fecha'].getTime());
   const mes = ymd_(new Date()).slice(0, 7);
   const pd = pagosPorDia_();
@@ -806,9 +829,10 @@ function panelSaldoTarjeta(k, saldoHoy, nota) {
   const dif = primera ? 0 : r2_(s - calculado);
   agregarFila_(hojaArqueos_(), COL_ARQUEOS, { 'Fecha': new Date(), 'Saldo en el banco': s, 'Saldo según el sistema': primera ? '' : calculado,
     'Diferencia': primera ? '' : dif, 'Nota': String(nota || (primera ? 'Saldo inicial' : '')).slice(0, 200) });
-  // El saldo de Santander ya incluye todo hasta hoy: se sigue contando desde mañana.
-  const man = new Date(); man.setDate(man.getDate() + 1);
-  setConfig_('SALDO_TARJETA_INICIAL', s); setConfig_('SALDO_TARJETA_DESDE', ymd_(man));
+  // El saldo de Santander ya incluye los pagos hechos hasta ahora, pero NO los cortes que Getnet todavía no ha depositado
+  // (el de hoy, y en fin de semana también el del viernes): esos se siguen sumando.
+  setConfig_('SALDO_TARJETA_INICIAL', s); setConfig_('SALDO_TARJETA_DESDE', primerCorteSinDepositar_(ymd_(new Date())));
+  setConfig_('SALDO_TARJETA_PAGOS_DESDE', Date.now());
   return { ok: true, primera: primera, real: s, calculado: calculado, diferencia: dif, saldo: saldoTarjeta_().total, historial: arqueos_() };
 }
 
@@ -819,7 +843,7 @@ function panelSaldoInicial(k, monto, fecha) {
   const f = fechaDe_(fecha);
   if (!f) return { ok: false, error: 'Elige la fecha.' };
   const s = num_(monto), d = ymd_(f);
-  setConfig_('SALDO_TARJETA_INICIAL', s); setConfig_('SALDO_TARJETA_DESDE', d);
+  setConfig_('SALDO_TARJETA_INICIAL', s); setConfig_('SALDO_TARJETA_DESDE', d); setConfig_('SALDO_TARJETA_PAGOS_DESDE', '');
   agregarFila_(hojaArqueos_(), COL_ARQUEOS, { 'Fecha': new Date(d + 'T08:00:00'), 'Saldo en el banco': s, 'Saldo según el sistema': '', 'Diferencia': '', 'Nota': 'Saldo inicial al empezar el ' + fmtFecha_(f) });
   return { ok: true, saldo: saldoTarjeta_() };
 }
@@ -861,6 +885,7 @@ function panelPagoTipo(k, id, tipo) {
  *  El «Dinero en la tarjeta» siempre es el total acumulado; las tablas y el resumen del periodo usan solo las fechas elegidas. */
 function informeCaja(k, f) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
+  try { correccionCaja20261209_(); } catch (err) { Logger.log(err); }
   const s = saldoTarjeta_(), hoy = ymd_(new Date());
   f = f || {};
   const ok = x => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ''));
@@ -901,6 +926,7 @@ function panelTasas(k, debito, credito) {
 
 /** 17:00 (México): si todavía no hay corte de hoy, avisa a las cajeras por correo. En la app también sale el aviso. */
 function recordatorioCorte() {
+  try { correccionCaja20261209_(); } catch (err) { Logger.log(err); }
   const hoy = ymd_(new Date());
   if (leerTabla_(hojaCortes_()).some(r => r['Fecha'] instanceof Date && ymd_(r['Fecha']) === hoy)) return 'Ya hay corte';
   const correos = leerTabla_(hojaCajeras_()).filter(r => r['Activa'] !== 'No' && emailValido_(r['Correo'])).map(r => r['Correo']);
