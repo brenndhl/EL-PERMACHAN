@@ -68,6 +68,10 @@ window.EP_PROV = (function () {
     q('[data-pv=lista]').innerHTML = '<div class="epm-meta" style="margin:0 0 6px">' + l.length + ' proveedor' + (l.length === 1 ? '' : 'es') + '</div>' +
       (l.length ? l.map(tarjeta).join('') : '<div class="epm-card epm-meta" style="text-align:center">Sin resultados.</div>');
   }
+  function pagoTxt(h) {
+    return h.pago ? '💵 Cuadra con el pago ' + esc(h.pago.id) + (h.pago.fecha ? ' (' + esc(h.pago.fecha) + ')' : '') + (h.pago.pagado ? '' : ' — pendiente de pagar') :
+      '<span style="color:#a15c00">💵 Sin pago apuntado por ese importe</span>';
+  }
   function tarjeta(p) {
     var i = S.datos.lista.indexOf(p);
     var tels = p.tels && p.tels.length ? p.tels.map(function (x) {
@@ -78,8 +82,16 @@ window.EP_PROV = (function () {
       '<br>🧾 Última factura: <b>' + esc(fu.fecha || '—') + '</b> · ' + esc(mxn(fu.total)) + ' · ' + (fu.estado === 'Correcta' ? '<span class="epm-chip" style="background:#d9ead3;color:#1e6b3a">✅ Correcta</span>' :
         '<span class="epm-chip falta">⚠️ ' + esc(fu.estado) + (fu.errores ? ': ' + esc(fu.errores) : '') + '</span>') +
       (dias !== null && dias > 35 ? '<br><span class="epm-chip falta">Lleva ' + dias + ' días sin mandar factura</span>' : '');
-    var hist = f && f.hist.length > 1 ? '<details style="margin-top:6px"><summary class="epm-meta">Historial de facturas (' + f.n + ')</summary>' + f.hist.map(function (h) {
-      return '<div class="epm-meta">' + esc(h.fecha) + ' · ' + esc(h.folio || '') + ' · ' + esc(mxn(h.total)) + ' · ' + esc(h.estado) + '</div>'; }).join('') + '</details>' : '';
+    if (fu && fu.estado !== 'Descartada') finfo += '<br>' + pagoTxt(fu);
+    var fm = f && f.mes;
+    if (fm && (fm.nFact || fm.nPagos)) {
+      var cuadra = Math.abs(fm.facturado - fm.pagado) <= 1;
+      finfo += '<br>📅 Este mes: facturado <b>' + esc(mxn(fm.facturado)) + '</b> (' + fm.nFact + ') · pagado <b>' + esc(mxn(fm.pagado)) + '</b> (' + fm.nPagos + ') ' +
+        (cuadra ? '<span class="epm-chip" style="background:#d9ead3;color:#1e6b3a">✅ Cuadra</span>' :
+          '<span class="epm-chip falta">Diferencia ' + esc(mxn(Math.abs(fm.facturado - fm.pagado))) + (fm.pagado > fm.facturado ? ' sin factura' : ' sin pagar') + '</span>');
+    }
+    var hist = f && f.hist.length ? '<details style="margin-top:6px"><summary class="epm-meta">Historial de facturas (' + f.n + ')</summary>' + f.hist.map(function (h) {
+      return '<div class="epm-meta">' + esc(h.fecha) + ' · ' + esc(h.folio || '') + ' · ' + esc(mxn(h.total)) + ' · ' + esc(h.estado) + (h.estado !== 'Descartada' ? ' · ' + pagoTxt(h) : '') + '</div>'; }).join('') + '</details>' : '';
     return '<div class="epm-card"><div class="epm-top"><div><b>' + esc(p.nombre) + '</b>' +
       '<div class="epm-meta">' + (p.correo ? '✉️ ' + esc(p.correo) : '✉️ <i>sin correo para facturas</i>') + '<br>' + (tels ? '📞 ' + tels : '📞 <i>sin teléfono</i>') +
       (p.rfc ? '<br>🪪 RFC ' + esc(p.rfc) : '') + (p.notas ? '<br>📝 ' + esc(p.notas) : '') + finfo + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +

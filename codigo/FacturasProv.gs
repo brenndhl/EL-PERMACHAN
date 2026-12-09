@@ -230,6 +230,7 @@ function facturasProvResumen_(lista) {
     x.hist.push(item);
     if (!x.ultima || item.ts > x.ultima.ts) x.ultima = item;
   });
+  try { cruzarPagosProv_(lista, out); } catch (e) { Logger.log('No se pudieron cruzar los pagos: ' + e); }
   Object.keys(out).forEach(k => { out[k].hist.sort((a, b) => b.ts - a.ts); out[k].hist = out[k].hist.slice(0, 12); });
   try {
     const cP = COL_FACT_PROV.indexOf('Proveedor') + 1;
@@ -244,6 +245,42 @@ function facturasProvResumen_(lista) {
     }
   } catch (e) { Logger.log('No se pudo actualizar RFC/nombre: ' + e); }
   return out;
+}
+
+/** Cruza las facturas de cada proveedor con «Pagos proveedores»: mismo importe (±$1) y fecha a ±45 días.
+ *  Marca en cada factura el pago con el que cuadra (item.pago) y deja el resumen del mes (facturado / pagado). */
+function cruzarPagosProv_(lista, out) {
+  const tz = Session.getScriptTimeZone(), mes = Utilities.formatDate(new Date(), tz, 'yyyy-MM'), DIA = 86400000;
+  const pagos = {};
+  leerTabla_(hojaPagoProv_()).forEach(r => {
+    if (!r['ID'] || !(num_(r['Importe']) > 0)) return;
+    const p = provDeFactura_(lista, '', r['Correo proveedor'], r['Proveedor'], r['Proveedor']);
+    if (!p) return;
+    const f = r['Fecha pago'] instanceof Date ? r['Fecha pago'] : (r['Fecha solicitud'] instanceof Date ? r['Fecha solicitud'] : null);
+    (pagos[p.id] = pagos[p.id] || []).push({ id: String(r['ID']), importe: num_(r['Importe']), ts: f ? f.getTime() : 0, fecha: f ? ymd_(f) : '',
+      pagado: String(r['Estado']) === 'Pagado', usado: false });
+  });
+  lista.forEach(p => {
+    const x = out[p.id] || (pagos[p.id] ? (out[p.id] = { n: 0, ultima: null, hist: [] }) : null);
+    if (!x) return;
+    const ps = pagos[p.id] || [];
+    x.hist.filter(h => h.estado !== 'Descartada').sort((a, b) => a.ts - b.ts).forEach(h => {
+      let mejor = null;
+      ps.forEach(q => {
+        if (q.usado || Math.abs(q.importe - h.total) > 1 || (h.ts && q.ts && Math.abs(q.ts - h.ts) > 45 * DIA)) return;
+        if (!mejor || Math.abs(q.ts - h.ts) < Math.abs(mejor.ts - h.ts)) mejor = q;
+      });
+      if (mejor) { mejor.usado = true; h.pago = { id: mejor.id, fecha: mejor.fecha, pagado: mejor.pagado }; }
+      else h.pago = null;
+    });
+    const m = { facturado: 0, pagado: 0, nFact: 0, nPagos: 0, pagosSinFactura: 0 };
+    x.hist.forEach(h => { if (h.estado !== 'Descartada' && h.fecha.slice(0, 7) === mes) { m.facturado += h.total; m.nFact++; } });
+    ps.forEach(q => {
+      if (q.pagado && q.fecha.slice(0, 7) === mes) { m.pagado += q.importe; m.nPagos++; if (!q.usado) m.pagosSinFactura++; }
+    });
+    m.facturado = Math.round(m.facturado * 100) / 100; m.pagado = Math.round(m.pagado * 100) / 100;
+    x.mes = m;
+  });
 }
 
 /** Facturas con errores sin resolver (para el aviso de Administración). */
