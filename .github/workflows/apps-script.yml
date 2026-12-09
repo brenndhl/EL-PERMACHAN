@@ -1,0 +1,30 @@
+# Sube codigo/ a Google Apps Script y actualiza la app web (misma URL) cada vez que cambia en main.
+# También se puede lanzar a mano: Actions → Apps Script → Run workflow.
+# Necesita el secreto CLASPRC_JSON (Settings → Secrets and variables → Actions).
+name: Apps Script
+on:
+  push:
+    branches: [main]
+    paths: ['codigo/**', 'herramientas/subir.mjs']
+  workflow_dispatch:
+
+concurrency: apps-script
+
+jobs:
+  subir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Instalar clasp
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          test -n "$CLASPRC_JSON" || { echo "Falta el secreto CLASPRC_JSON."; exit 1; }
+          npm install -g @google/clasp@3.4.1
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+      - name: Subir y publicar
+        env:
+          DESCRIPCION: ${{ github.event.head_commit.message || 'Subida a mano desde GitHub' }}
+        run: node herramientas/subir.mjs

@@ -39,14 +39,27 @@ Instalación:
 5. (Opcional) IA en las respuestas: Configuración del proyecto → Propiedades del script → `ANTHROPIC_API_KEY` = tu clave de la API de Claude. Modelo en Config → `CLAUDE_MODELO` (por defecto `claude-haiku-5-5`). Sin clave todo funciona con las respuestas fijas.
 6. Rellena la ficha del restaurante (horario, dirección, reservaciones, menú…) en Administración → 💬 Respuestas → 📇 Ficha, o en la hoja *Info restaurante*.
 
-## Subir `codigo/` a Apps Script automáticamente
+## Subir `codigo/` a Apps Script automáticamente (clasp)
 
-`codigo/Sincronizar.gs` hace que el propio Apps Script se actualice desde este repositorio (rama `main`, carpeta `codigo/`) cada 10 minutos, sin claves ni clasp. Si hay cambios: guarda un respaldo en tu Drive, sube los `.gs` y `.html` (añade o reemplaza; nunca borra otros archivos ni toca `appsscript.json`) y actualiza la implementación de la app web (la URL no cambia). Si falla, te manda un correo (como máximo uno al día) y la app sigue con la versión anterior.
+Cada vez que cambia algo de `codigo/` en `main`, GitHub Actions (`.github/workflows/apps-script.yml`) ejecuta `herramientas/subir.mjs`, que:
 
-Instalación, una sola vez:
-1. Activa **Google Apps Script API** en <https://script.google.com/home/usersettings> (ya hecho).
-2. En Apps Script → Configuración del proyecto, marca **Mostrar el archivo «appsscript.json»**. Ábrelo y añade en `oauthScopes` (si ya hay una lista, añade estas tres y deja las que hay): `https://www.googleapis.com/auth/script.projects`, `https://www.googleapis.com/auth/script.deployments` y `https://www.googleapis.com/auth/script.external_request`. Si el archivo no tiene `oauthScopes`, pégalo aquí en el chat y se completa con todos los permisos que usa la app.
-3. Crea un archivo nuevo `Sincronizar` y pega el contenido de `codigo/Sincronizar.gs`.
-4. Ejecuta `instalarSincronizacion` y autoriza. Hace la primera sincronización y deja el activador.
+1. baja lo que hay ahora en Apps Script,
+2. sube los archivos de `codigo/` (los que solo están en Apps Script, como `Catalogo` con los datos de clientes, se conservan tal cual: nunca se borra nada),
+3. crea una versión nueva y actualiza la implementación de la app web (**la URL no cambia**).
 
-Notas: `Sincronizar.gs` no se actualiza a sí mismo y `Codigo_cambios.gs` (instrucciones para `doGet` en `Código.gs`) tampoco se sube; esos dos se pegan a mano. Apps Script permite unas 200 versiones por proyecto: cada sincronización con cambios usa una.
+Si no hay cambios no crea versión (Apps Script permite unas 200 por proyecto). Se puede lanzar a mano en Actions → *Apps Script* → *Run workflow*. Si falla, GitHub te manda un correo y la app sigue con la versión anterior.
+
+`codigo/` es ya la copia completa del proyecto (`Code.gs`, `Index.html`, `Admin.html`, `Informe.gs`, `appsscript.json`…): **los cambios se hacen aquí**, no en el editor de Apps Script, porque la siguiente subida pisaría lo editado allí.
+
+Necesita el secreto `CLASPRC_JSON` (Settings → Secrets and variables → Actions) con la credencial de clasp de elpermachan@gmail.com.
+
+### Desde la terminal (opcional)
+
+Con Node instalado, en la carpeta del repositorio:
+
+```
+npm install -g @google/clasp
+clasp login                              (elige elpermachan@gmail.com)
+node herramientas/subir.mjs --probar     (solo enseña qué cambiaría)
+node herramientas/subir.mjs              (sube y publica)
+```
