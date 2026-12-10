@@ -144,6 +144,7 @@ function limpiarFacturasNuestras_(sh) {
 }
 
 function revisarFacturasProveedores() {
+  try { asegurarActivadorTransf_(); } catch (e) { Logger.log('Activador transferencias: ' + e); }
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     limpiarFacturasNuestras_(hojaFactProv_());
