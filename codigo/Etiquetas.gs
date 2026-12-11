@@ -7,7 +7,9 @@
  *   Fact_Proveedores         facturas que nos mandan los proveedores (revisadas por la app)
  *                            y los resúmenes / avisos de corrección que la app manda sobre ellas
  *   Transferencias_Clientes  avisos de Santander de depósitos recibidos (los lee la app)
- *   Pagos_Proveedores        comprobantes de pago que la app manda a un proveedor
+ *                            y comprobantes de pago que mandan los clientes (piden su complemento)
+ *   Pagos_Proveedores        SOLO avisos de Santander de transferencias que el restaurante hace
+ *                            (llegan a calzadaleticia95 y se reenvían a la cuenta del Permachan)
  *   Solicitud_Factura        avisos de «Nueva solicitud de factura» y «Hacer complemento de pago»
  *   Solicitud_Pago           avisos de «Nuevo pago a proveedor pedido por …» (lo pide la cajera)
  *
@@ -16,11 +18,17 @@
  * La primera vez pasa también los correos de las etiquetas viejas a las nuevas y borra las viejas.
  ****************************************************************/
 
-/** [etiqueta, búsqueda de Gmail]: correos que manda la propia app. */
+/** Avisos de Santander: directos, por filtro de reenvío o reenviados a mano (llevan el remitente en el texto). */
+const DE_SANTANDER_ = '{from:santander "notificacion@operaciones.santander.com.mx"}';
+const NO_SANTANDER_ = '-from:santander -"notificacion@operaciones.santander.com.mx"';
+const DEPOSITO_ = 'subject:("recibido un depósito" OR recibiste OR "has recibido" OR abono)';
+
+/** [etiqueta, búsqueda de Gmail]. */
 const REGLAS_ETQ_ = [
   ['Fact_Clientes', 'from:me subject:("Ya está tu factura" OR "Complemento de pago") -subject:"Hacer complemento"'],
   ['Fact_Proveedores', 'from:me subject:("Facturas de proveedores" OR "Corrección de factura")'],
-  ['Pagos_Proveedores', 'from:me subject:"Comprobante de pago"'],
+  ['Pagos_Proveedores', DE_SANTANDER_ + ' (SPEI OR transferencia OR envío OR enviaste OR enviada) -' + DEPOSITO_],
+  ['Transferencias_Clientes', 'subject:"comprobante de pago" -subject:"Restaurante El Permachan" ' + NO_SANTANDER_],
   ['Solicitud_Factura', 'subject:("Nueva solicitud de factura" OR "Hacer complemento de pago")'],
   ['Solicitud_Pago', 'subject:"Nuevo pago a proveedor pedido por"']
 ];
@@ -108,4 +116,9 @@ function quitarCruces_() {
     const hilos = GmailApp.search('label:"' + p[0] + '" label:"' + p[1] + '"', 0, 100);
     if (hilos.length) etiqueta_(p[1]).removeFromThreads(hilos);
   });
+  // Pagos_Proveedores es solo para avisos de Santander de pagos que hacemos: lo demás (p. ej. un cliente que
+  // manda su comprobante de pago) se le quita.
+  const malos = GmailApp.search('label:"Pagos_Proveedores" ' + NO_SANTANDER_, 0, 100)
+    .concat(GmailApp.search('label:"Pagos_Proveedores" ' + DEPOSITO_, 0, 100));
+  if (malos.length) etiqueta_('Pagos_Proveedores').removeFromThreads(malos);
 }
