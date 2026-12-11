@@ -105,6 +105,15 @@
     <select id="uso"></select>
     <label for="foto">Foto del ticket</label>
     <input id="foto" type="file" accept="image/*,application/pdf">
+    <label>¿La quieres también por WhatsApp? <span class="ayuda">(opcional; siempre te llega al correo)</span></label>
+    <div class="tipos-p" id="wa-op">
+      <button type="button" class="op sel" data-wa="no">Solo correo</button>
+      <button type="button" class="op" data-wa="si">💬 También WhatsApp</button>
+    </div>
+    <div id="con-wa" class="oculto">
+      <label for="wa-num">Tu número de WhatsApp <span class="ayuda">(10 dígitos)</span></label>
+      <input id="wa-num" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="477 123 4567">
+    </div>
     <label for="coment">Comentario <span class="ayuda">(opcional)</span></label>
     <textarea id="coment" rows="2" maxlength="500"></textarea>
     <button id="b-enviar" onclick="enviar()">Solicitar factura</button>
@@ -332,7 +341,10 @@
     if (!$('pago').value) return msg('m-ticket', 'Elige la forma de pago.');
     if (!estado.nuevo && !estado.sinEmail && !estado.otro && estado.correoIdx === null) return msg('m-ticket', 'Arriba, elige a qué correo te enviamos la factura.');
     if ((estado.sinEmail || estado.otro) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($('email-nuevo').value.trim())) return msg('m-ticket', 'Escribe el correo donde quieres recibir la factura.');
+    var waNum = telWa($('wa-num').value);
+    if (estado.wa && !waNum) return msg('m-ticket', 'Escribe tu número de WhatsApp a 10 dígitos (por ejemplo 477 123 4567) o elige «Solo correo».');
     var p = { rfc: estado.rfc, ticket: { folio: folio, formaPago: $('pago').value, uso: $('uso').value, comentario: $('coment').value,
+      porWhatsapp: !!estado.wa, whatsapp: estado.wa ? waNum : '',
       email: (estado.sinEmail || estado.otro) ? $('email-nuevo').value.trim() : '',
       correoIdx: (estado.sinEmail || estado.otro || estado.correoIdx === null) ? '' : estado.correoIdx } };
     var cons = null;
@@ -348,7 +360,8 @@
       ocupado('b-enviar', false);
       llamar('enviarSolicitud', [p], 'b-enviar', 'm-ticket', function (r) {
         recordar(p);
-        $('m-hecho').textContent = 'Hemos recibido tu solicitud ' + r.id + '. Te avisaremos en ' + r.email + ' cuando la factura esté emitida.';
+        $('m-hecho').textContent = 'Hemos recibido tu solicitud ' + r.id + '. Te avisaremos en ' + r.email + ' cuando la factura esté emitida.' +
+          (p.ticket.porWhatsapp ? ' También te la mandaremos por WhatsApp al ' + p.ticket.whatsapp + '.' : '');
         ir('p-hecho');
       });
     }).catch(function (e) { ocupado('b-enviar', false); msg('m-ticket', e.message); });
@@ -402,7 +415,8 @@
 
   function reiniciar() {
     estado = { rfc: '', nuevo: false, sesion: '' };
-    ['rfc','folio','coment','busca','email-nuevo'].forEach(function (k) { $(k).value = ''; });
+    ['rfc','folio','coment','busca','email-nuevo','wa-num'].forEach(function (k) { $(k).value = ''; });
+    elegirWa(false);
     $('foto')._reset(); $('pago').value = ''; $('resultados').innerHTML = '';
     $('uso').style.display = ''; $('uso').parentNode.querySelector('label[for=uso]').style.display = '';
     ['m-inicio','m-ticket','m-recuperar','m-codigo','m-editar'].forEach(function (z) { msg(z, ''); });
@@ -417,10 +431,23 @@
   function recordar(p) {
     var sel = $('lista-correos').querySelector('.op.sel');
     var masc = p.nuevo ? mascara(p.nuevo.email) : (p.ticket.email ? mascara(p.ticket.email) : (sel ? sel.textContent : ''));
-    try { localStorage.setItem('ep_pf', JSON.stringify({ rfc: p.rfc, tipo: estado.tipo || (p.rfc.length === 12 ? 'Moral' : 'Física'), masc: masc })); } catch (e) {}
+    try { localStorage.setItem('ep_pf', JSON.stringify({ rfc: p.rfc, tipo: estado.tipo || (p.rfc.length === 12 ? 'Moral' : 'Física'), masc: masc, wa: p.ticket.whatsapp || '' })); } catch (e) {}
   }
-  function olvidar() { try { localStorage.removeItem('ep_pf'); } catch (e) {} estado = { rfc: '', nuevo: false, sesion: '' }; $('rfc').value = ''; elegirTipo(''); ir('p-inicio'); }
-  function autoInicio() { var g = guardado(); if (!g || !g.rfc || !CAT) return; $('rfc').value = g.rfc; elegirTipo(g.tipo || (g.rfc.length === 12 ? 'Moral' : 'Física')); continuarRFC(); }
+  // WhatsApp: el número se recuerda en este móvil junto con el RFC.
+  function telWa(v) {
+    var d = String(v || '').replace(/\D/g, '');
+    if (d.length === 13 && d.indexOf('521') === 0) d = d.slice(3); else if (d.length === 12 && d.indexOf('52') === 0) d = d.slice(2);
+    return d.length === 10 ? d : '';
+  }
+  function elegirWa(si) {
+    estado.wa = !!si;
+    Array.prototype.forEach.call($('wa-op').children, function (b) { b.classList.toggle('sel', (b.dataset.wa === 'si') === !!si); });
+    $('con-wa').classList.toggle('oculto', !si);
+    if (si && !$('wa-num').value) { var g = guardado(); if (g && g.wa) $('wa-num').value = g.wa; }
+  }
+  $('wa-op').addEventListener('click', function (e) { var b = e.target.closest('[data-wa]'); if (b) { elegirWa(b.dataset.wa === 'si'); if (estado.wa && !$('wa-num').value) $('wa-num').focus(); } });
+  function olvidar() { try { localStorage.removeItem('ep_pf'); } catch (e) {} estado = { rfc: '', nuevo: false, sesion: '' }; $('rfc').value = ''; $('wa-num').value = ''; elegirTipo(''); elegirWa(false); ir('p-inicio'); }
+  function autoInicio() { var g = guardado(); if (g && g.wa) elegirWa(true); if (!g || !g.rfc || !CAT) return; $('rfc').value = g.rfc; elegirTipo(g.tipo || (g.rfc.length === 12 ? 'Moral' : 'Física')); continuarRFC(); }
 
   function elegirTipo(t) {
     estado.tipo = t;
