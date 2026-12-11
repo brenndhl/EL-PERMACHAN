@@ -204,7 +204,7 @@
       var delMes = hechos.filter(function (p) { return String(p.pagado).slice(3, 10) === mesTxt; });
       var fila = function (p) {
         return '<div class="fila"><div><b>' + esc(p.proveedor) + '</b> · ' + mxn(p.importe) + '<div class="meta">' + esc(p.fecha) + (p.por ? ' · ' + esc(p.por) : '') + (p.concepto ? ' · ' + esc(p.concepto) : '') +
-          (p.pagado ? '<br>Pagado ' + esc(p.pagado) : (p.limite ? '<br>Antes del ' + esc(p.limite) : '')) + '</div></div>' +
+          (p.pagado ? '<br>Pagado ' + esc(p.pagado) + (p.banco ? ' · 🏦 validado en Santander' : '') : (p.limite ? '<br>Antes del ' + esc(p.limite) : '')) + '</div></div>' +
           '<button class="epe-mini" type="button" data-edit="pago" data-id="' + esc(p.id) + '" style="margin-top:6px">✏️ Corregir o borrar</button></div>' +
           '<span class="chip c-' + esc(p.estado) + '">' + esc(p.estado) + '</span></div><div data-ez="pago-' + esc(p.id) + '"></div>';
       };

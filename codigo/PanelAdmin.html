@@ -800,7 +800,7 @@
         '<div class="card" style="overflow-x:auto"><div class="nom">✅ Pagos hechos</div><div data-ez="ez-comun"></div>' +
         (hechos.length ? '<table class="ped"><tr><th>Pagado</th><th>Proveedor</th><th>Concepto</th><th style="text-align:right">Importe</th><th></th></tr>' + hechos.map(function (p) {
           var i = CAJA.pagos.indexOf(p);
-          return '<tr><td class="meta" style="white-space:nowrap">' + esc(String(p.pagado).slice(0, 10)) + '</td><td><b>' + esc(p.proveedor) + '</b>' + (p.por ? '<div class="meta">' + esc(p.por) + '</div>' : '') + '</td><td class="meta">' + esc(p.concepto || '') +
+          return '<tr><td class="meta" style="white-space:nowrap">' + esc(String(p.pagado).slice(0, 10)) + (p.banco ? ' 🏦' : '') + '</td><td><b>' + esc(p.proveedor) + '</b>' + (p.por ? '<div class="meta">' + esc(p.por) + '</div>' : '') + '</td><td class="meta">' + esc(p.concepto || '') +
             (p.aviso ? '<br>' + esc(p.aviso) : '') + '</td><td style="text-align:right;white-space:nowrap">' + mxn(p.importe) + '</td><td style="white-space:nowrap">' +
             (p.adjunto ? '<a href="#" data-arch2="' + i + '" data-c="adjunto">📎</a> ' : '') + (p.comprobante ? '<a href="#" data-arch2="' + i + '" data-c="comprobante">🧾</a> ' : '') +
             '<a href="#" data-edit="pago" data-id="' + esc(p.id) + '" data-zona="ez-comun" title="Corregir o borrar">✏️</a></td></tr>';

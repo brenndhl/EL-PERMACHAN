@@ -336,7 +336,7 @@ function panelComentarioEstado(k, id, estado) {
 /* ============================ CAJA: PAGOS Y PEDIDOS ============================ */
 
 const COL_PAGOPROV = ['ID', 'Fecha solicitud', 'Proveedor', 'Correo proveedor', 'Concepto', 'Importe', 'Fecha límite', 'Adjunto',
-  'Solicitado por', 'Estado', 'Fecha pago', 'Comprobante', 'Correo al proveedor', 'Tipo'];
+  'Solicitado por', 'Estado', 'Fecha pago', 'Comprobante', 'Correo al proveedor', 'Tipo', 'Validado banco', 'Referencia banco', 'Cuenta destino'];
 const TIPOS_PAGO_ = ['Proveedor', 'Compra de pedido'];
 const COL_PEDIDOS = ['ID', 'Fecha', 'Proveedor', 'Producto', 'Cantidad', 'Notas', 'Solicitado por', 'Estado', 'Fecha pedido', 'Fecha recibido', 'Recibido por'];
 function hojaPagoProv_() { return asegurarCols_(hojaCon_('Pagos proveedores', COL_PAGOPROV), COL_PAGOPROV); }
@@ -376,7 +376,7 @@ function cajaDatos(k) {
   const pagos = leerTabla_(hojaPagoProv_()).filter(r => r['ID']).reverse().slice(0, 150).map(r => ({
     id: r['ID'], por: r['Solicitado por'], tipo: r['Tipo'] || 'Proveedor', fecha: fmtFecha_(r['Fecha solicitud'], true), proveedor: r['Proveedor'], correo: r['Correo proveedor'], concepto: r['Concepto'],
     importe: Number(r['Importe']) || 0, limite: fmtFecha_(r['Fecha límite']), adjunto: !!r['Adjunto'], estado: r['Estado'],
-    pagado: fmtFecha_(r['Fecha pago'], true), comprobante: !!r['Comprobante'], aviso: r['Correo al proveedor'] }));
+    pagado: fmtFecha_(r['Fecha pago'], true), comprobante: !!r['Comprobante'], aviso: r['Correo al proveedor'], banco: r['Validado banco'] instanceof Date }));
   const pedidos = leerTabla_(hojaPedidos_()).filter(r => r['ID']).reverse().slice(0, 300).map(r => ({
     id: r['ID'], por: r['Solicitado por'], fecha: fmtFecha_(r['Fecha'], true), proveedor: r['Proveedor'], producto: r['Producto'], cantidad: r['Cantidad'],
     notas: r['Notas'], estado: r['Estado'], pedido: fmtFecha_(r['Fecha pedido'], true), recibido: fmtFecha_(r['Fecha recibido'], true), recibidoPor: r['Recibido por'] || '' }));
@@ -423,6 +423,13 @@ function cajaNuevoPago(k, p) {
   try {
     const rep = duplicadoReciente_(hojaPagoProv_(), d => claveNombre_(d['Proveedor']) === claveNombre_(prov) && Math.abs(num_(d['Importe']) - imp) < 0.005 && String(d['Solicitado por']) === quien, 'Fecha solicitud', 3);
     if (rep) return { ok: true, id: rep, duplicado: true, mensaje: 'Ese pago ya estaba apuntado (' + rep + '): no se ha repetido.' };
+    const delBanco = pagoBancoSinDueno_(imp);   // el aviso de Santander llegó antes de que la cajera lo apuntara
+    if (delBanco) {
+      actualizarFila_(hojaPagoProv_(), COL_PAGOPROV, delBanco.fila, { 'Proveedor': prov, 'Correo proveedor': String(p.correo || '').trim().toLowerCase(),
+        'Concepto': String(p.concepto || '').trim().slice(0, 300), 'Solicitado por': quien, 'Adjunto': guardarAdjuntoCaja_(p.adjunto, 'pago_' + delBanco.id) });
+      actividad_(quien, 'Pago ligado con Santander', delBanco.id + ' · ' + prov + ' · $' + imp.toFixed(2));
+      return { ok: true, id: delBanco.id, mensaje: 'Ese pago ya salió de Santander: queda como pagado y validado (' + delBanco.id + ').' };
+    }
     const id = sigId_('SIG_PAGOPROV', 'P-');
     const lim = fechaDe_(p.limite);
     const yaPagado = p.estado === 'Pagado';
