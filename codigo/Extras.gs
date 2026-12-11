@@ -401,6 +401,7 @@ function cajaDatos(k) {
 
 /** Proveedores de la pestaña Proveedores para el menú desplegable de pagos: [[nombre, correo], …] */
 function provListaMenu_() {
+  try { unirProveedoresConocidos_(); } catch (e) { Logger.log(e); }
   try { return proveedoresBase_().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(p => [p.nombre, p.correo]); }
   catch (e) { Logger.log(e); return []; }
 }

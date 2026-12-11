@@ -132,6 +132,7 @@ function proveedoresBase_() {
 }
 
 function proveedoresLista_() {
+  try { unirProveedoresConocidos_(); } catch (e) { Logger.log('No se pudieron unir los repetidos: ' + e); }
   const lista = proveedoresBase_();
   try { unificarNombresProv_(lista); } catch (e) { Logger.log('No se pudieron unificar nombres: ' + e); }
   let fp = {};
@@ -257,6 +258,15 @@ function proveedorUnir(k, idQueda, idSeVa, cajera) {
   if (!idQueda || !idSeVa || String(idQueda) === String(idSeVa)) return { ok: false, error: 'Elige el otro proveedor.' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    const r = unirProv_(idQueda, idSeVa, quien);
+    if (r.ok) try { unificarNombresProv_(); } catch (e) { Logger.log(e); }
+    return r;
+  } finally { lock.releaseLock(); }
+}
+
+/** Une «idSeVa» dentro de «idQueda» (sin permisos ni bloqueo: lo llaman proveedorUnir y unirProveedoresConocidos_). */
+function unirProv_(idQueda, idSeVa, quien) {
+  {
     const sh = hojaProveedores_(), v = sh.getDataRange().getValues(), cab = v[0];
     let iQ = -1, iV = -1;
     for (let i = 1; i < v.length; i++) { if (String(v[i][0]) === String(idQueda)) iQ = i; if (String(v[i][0]) === String(idSeVa)) iV = i; }
@@ -276,7 +286,45 @@ function proveedorUnir(k, idQueda, idSeVa, cajera) {
       'Borrado por': quien, 'Motivo': 'Unido con ' + idQueda, 'Hoja': sh.getName(), 'Datos': JSON.stringify(datos) });
     sh.deleteRow(iV + 1);
     actividad_(quien, 'Proveedores unidos', idSeVa + ' · ' + x['Nombre'] + ' → ' + idQueda + ' · ' + q['Nombre']);
-    try { unificarNombresProv_(); } catch (e) { Logger.log(e); }
     return { ok: true, mensaje: '«' + x['Nombre'] + '» unido con «' + q['Nombre'] + '». Sus pagos y facturas ya cuentan juntos.' };
+  }
+}
+
+/* -------- Repetidos que nos dijo Brenda (11/12/2026): se unen una sola vez, solos. -------- */
+const PROV_MISMOS_ = [
+  { tipo: 'Pollo', nombres: ['Pollo', 'Pollo Nova'] },
+  { tipo: 'Gas', nombres: ['Gas', 'J. Jesús Vázquez', 'J. Jesús Vazques', 'Jesús Vázquez', 'Jesús Alejandro Vázquez Vargas'] },
+  { tipo: 'Marisco', nombres: ['Marisco', 'Mariscos', 'Distribuidora Bahía Kino'] }
+];
+const MARCA_MISMOS_ = 'PROV_MISMOS_20261211';
+
+function unirProveedoresConocidos_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(MARCA_MISMOS_)) return;
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    if (props.getProperty(MARCA_MISMOS_)) return;
+    const pal = s => ' ' + normTxt_(s) + ' ';
+    PROV_MISMOS_.forEach(g => {
+      const claves = g.nombres.map(claveNombre_);
+      const esDelGrupo = p => [p.nombre].concat(p.alias || []).some(n => claves.indexOf(claveNombre_(n)) >= 0 ||
+        g.nombres.some(m => pal(n).indexOf(pal(m)) >= 0));
+      const miembros = proveedoresBase_().filter(esDelGrupo);
+      if (!miembros.length) return;
+      const puntos = p => (p.rfc ? 100 : 0) + (/por (completar|confirmar)/i.test(p.nombre) ? 0 : 10) + (claves.indexOf(claveNombre_(p.nombre)) >= 0 ? 0 : 5) + p.nombre.length / 100;
+      miembros.sort((a, b) => puntos(b) - puntos(a));
+      const queda = miembros[0];
+      miembros.slice(1).forEach(m => { const r = unirProv_(queda.id, m.id, 'Automático (repetidos)'); if (!r.ok) Logger.log(r.error); });
+      const sh = hojaProveedores_(), v = sh.getDataRange().getValues(), cab = v[0];
+      for (let i = 1; i < v.length; i++) if (String(v[i][0]) === queda.id) {
+        const fila = objeto_(cab, v[i]);
+        const alias = aliasProv_([fila['Otros nombres']].concat(g.nombres).join(', ')).filter(a => claveNombre_(a) !== claveNombre_(fila['Nombre']));
+        const cambios = { 'Otros nombres': alias.join(', ') };
+        if (!fila['Tipo'] || fila['Tipo'] === 'Otro') cambios['Tipo'] = g.tipo;
+        actualizarFila_(sh, COL_PROV, i + 1, cambios);
+      }
+    });
+    props.setProperty(MARCA_MISMOS_, new Date().toISOString());
   } finally { lock.releaseLock(); }
+  try { unificarNombresProv_(); } catch (e) { Logger.log(e); }
 }

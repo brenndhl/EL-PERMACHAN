@@ -329,3 +329,52 @@ function facturaProvDescartar(k, id) {
   }
   return { ok: false, error: 'No encuentro esa factura.' };
 }
+
+/* ---------------------------- Informe: quién mandó factura y quién no ---------------------------- */
+
+/** Informe de un mes (yyyy-MM; por defecto el actual): por proveedor, facturas recibidas y pagos hechos.
+ *  estado: 'falta' (le pagamos y no ha mandado factura), 'ok' (mandó factura), 'errores' (solo facturas con errores), 'nada'. */
+function informeFacturasProv(k, mes) {
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  const tz = Session.getScriptTimeZone();
+  mes = /^\d{4}-\d{2}$/.test(String(mes || '')) ? String(mes) : Utilities.formatDate(new Date(), tz, 'yyyy-MM');
+  try { unirProveedoresConocidos_(); } catch (e) { Logger.log(e); }
+  const lista = proveedoresBase_(), filas = {};
+  const fila = p => filas[p.id] || (filas[p.id] = { id: p.id, nombre: p.nombre, tipo: p.tipo, correo: p.correo, whatsapp: p.whatsapp,
+    nFact: 0, facturado: 0, nErr: 0, folios: [], nPagos: 0, pagado: 0, nPend: 0, pendiente: 0 });
+  lista.forEach(fila);
+  leerTabla_(hojaFactProv_()).forEach(r => {
+    const est = String(r['Estado'] || '');
+    if (!r['ID'] || est === 'No es de proveedor' || est === 'Descartada') return;
+    const f = r['Fecha factura'] instanceof Date ? r['Fecha factura'] : (r['Recibida el'] instanceof Date ? r['Recibida el'] : null);
+    if (!f || ymd_(f).slice(0, 7) !== mes) return;
+    const p = provDeFactura_(lista, r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['Proveedor']);
+    if (!p) return;
+    const x = fila(p);
+    if (est === 'Con errores') x.nErr++;
+    else { x.nFact++; x.facturado += num_(r['Total']); }
+    x.folios.push((r['Folio'] ? String(r['Folio']) + ' · ' : '') + ymd_(f).slice(8) + '/' + mes.slice(5) + ' · $' + num_(r['Total']).toFixed(2) + (est === 'Con errores' ? ' (con errores)' : ''));
+  });
+  const sinProv = {};
+  leerTabla_(hojaPagoProv_()).forEach(r => {
+    if (!r['ID'] || !(num_(r['Importe']) > 0)) return;
+    const pagado = String(r['Estado']) === 'Pagado';
+    const f = pagado && r['Fecha pago'] instanceof Date ? r['Fecha pago'] : (r['Fecha solicitud'] instanceof Date ? r['Fecha solicitud'] : null);
+    if (!f || ymd_(f).slice(0, 7) !== mes) return;
+    const p = provDeFactura_(lista, '', r['Correo proveedor'], r['Proveedor'], r['Proveedor']);
+    if (!p) { const n = String(r['Proveedor'] || '—'); sinProv[n] = (sinProv[n] || 0) + num_(r['Importe']); return; }
+    const x = fila(p);
+    if (pagado) { x.nPagos++; x.pagado += num_(r['Importe']); } else { x.nPend++; x.pendiente += num_(r['Importe']); }
+  });
+  const r2 = n => Math.round(n * 100) / 100;
+  const orden = { falta: 0, errores: 1, ok: 2, nada: 3 };
+  const out = Object.keys(filas).map(id => {
+    const x = filas[id];
+    x.facturado = r2(x.facturado); x.pagado = r2(x.pagado); x.pendiente = r2(x.pendiente);
+    x.estado = x.nFact ? 'ok' : x.nErr ? 'errores' : (x.nPagos || x.nPend) ? 'falta' : 'nada';
+    return x;
+  }).sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre, 'es'));
+  const cuenta = e => out.filter(x => x.estado === e).length;
+  return { ok: true, mes: mes, lista: out, resumen: { ok: cuenta('ok'), falta: cuenta('falta'), errores: cuenta('errores'), nada: cuenta('nada') },
+    sinProveedor: Object.keys(sinProv).map(n => ({ nombre: n, importe: r2(sinProv[n]) })) };
+}
