@@ -106,7 +106,9 @@ window.EP_PROV = (function () {
       }).join('');
       z.innerHTML = '<div class="epm-card" style="border-left:5px solid #1f4e5f"><div class="epm-top"><b style="font-size:17px">📋 Facturas de proveedores</b>' +
         '<input class="epm-in" type="month" data-pv="inf-mes" value="' + esc(r.mes) + '" style="width:auto"></div>' +
-        '<div class="epm-meta" style="margin-top:6px">✅ ' + r.resumen.ok + ' mandaron · ❌ ' + r.resumen.falta + ' faltan · ⚠️ ' + r.resumen.errores + ' con errores</div>' + grupos +
+        '<div class="epm-meta" style="margin-top:6px">✅ ' + r.resumen.ok + ' mandaron · ❌ ' + r.resumen.falta + ' faltan · ⚠️ ' + r.resumen.errores + ' con errores</div>' +
+        '<div class="epm-meta">📬 Llegaron a elpermachan: ' + r.llegada.elpermachan + ' · reenviadas de calzadaleticia95: ' + r.llegada.calzadaleticia95 +
+        (r.ultimaCalzada ? ' (la última el ' + esc(r.ultimaCalzada) + ')' : '') + '</div>' + grupos +
         (r.sinProveedor.length ? '<div class="epm-meta" style="margin-top:10px">Pagos con nombre que no es de ningún proveedor: ' + r.sinProveedor.map(function (x) { return esc(x.nombre) + ' (' + esc(mxn(x.importe)) + ')'; }).join(', ') + '</div>' : '') +
         '<div class="epm-acc"><button class="epm-btn sec" type="button" data-pv="inf-copiar">📄 Copiar como texto</button></div></div>';
       q('[data-pv=inf-mes]').onchange = function () { if (this.value) informe(this.value); };
@@ -125,7 +127,7 @@ window.EP_PROV = (function () {
     else prompt('Copia el texto:', t);
   }
   function pagoTxt(h) {
-    return h.pago ? '💵 Cuadra con el pago ' + esc(h.pago.id) + (h.pago.fecha ? ' (' + esc(h.pago.fecha) + ')' : '') + (h.pago.pagado ? '' : ' — pendiente de pagar') :
+    return h.pago ? (h.pago.varios ? '💵 Cuadra con ' + h.pago.varios + ' pagos juntos: ' : h.pago.compartido ? '💵 Pagada junto con otras ' + (h.pago.compartido - 1) + ' en el pago ' : '💵 Cuadra con el pago ') + esc(h.pago.id) + (h.pago.fecha ? ' (' + esc(h.pago.fecha) + ')' : '') + (h.pago.pagado ? '' : ' — pendiente de pagar') :
       '<span style="color:#a15c00">💵 Sin pago apuntado por ese importe</span>';
   }
   function tarjeta(p) {
