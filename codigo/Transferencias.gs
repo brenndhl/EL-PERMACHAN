@@ -203,14 +203,15 @@ function correoSantanderValido_(m, remitentes) {
   return remitentes.indexOf(quien) >= 0 && m.getPlainBody().toLowerCase().indexOf(SANTANDER_DE_) >= 0;
 }
 
-/** Activador cada 15–30 min: lee los correos de Santander y confirma (o añade) las transferencias. */
+/** Activador cada MIN_TRANSF_ min: lee los correos de Santander y confirma (o añade) las transferencias. */
 function confirmarTransferenciasSantander() {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
     const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    if (!hilos.length) return;   // lo normal: nada nuevo, sale enseguida (corre cada 5 min)
     const sh = hojaTransf_();
-    const remitentes = hilos.length ? remitentesReenvioSantander_() : [];
+    const remitentes = remitentesReenvioSantander_();
     hilos.forEach(h => {
       let leido = false;   // si nadie de confianza lo mandó, no se etiqueta: se vuelve a mirar al añadir su correo en Config
       h.getMessages().forEach(m => {
@@ -242,16 +243,24 @@ function confirmarTransferenciasSantander() {
   } finally { lock.releaseLock(); }
 }
 
-/** Si el activador de cada 15 min no existe, lo crea (se llama desde la revisión horaria de facturas de proveedores,
- *  así no hace falta acordarse de ejecutar instalarConfirmacionTransferencias()). */
+/** Cada cuántos minutos se leen los avisos de Santander. Apps Script no puede reaccionar al instante a un correo:
+ *  lo más parecido es un activador por tiempo (1, 5, 10, 15 o 30 min). 5 min = el aviso se valida como mucho
+ *  5 minutos después de llegar, sin gastar demasiada cuota diaria de activadores. */
+const MIN_TRANSF_ = 5;
+
+/** Si el activador no existe o tiene otra frecuencia, lo (re)crea. Se llama desde la revisión horaria de facturas
+ *  de proveedores, así no hace falta acordarse de ejecutar instalarConfirmacionTransferencias(). */
 function asegurarActivadorTransf_() {
-  if (ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'confirmarTransferenciasSantander')) return;
-  ScriptApp.newTrigger('confirmarTransferenciasSantander').timeBased().everyMinutes(15).create();
-  actividad_('Banco', 'Activador creado', 'Lectura de avisos de Santander cada 15 min');
+  const pr = PropertiesService.getScriptProperties();
+  const hay = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'confirmarTransferenciasSantander');
+  if (hay.length && pr.getProperty('TRANSF_ACTIVADOR_MIN') === String(MIN_TRANSF_)) return;
+  instalarConfirmacionTransferencias();
+  actividad_('Banco', 'Activador creado', 'Lectura de avisos de Santander cada ' + MIN_TRANSF_ + ' min');
 }
 
-/** Ejecutar una vez: activador cada 15 minutos. */
+/** Ejecutar una vez (o lo hace solo asegurarActivadorTransf_): activador cada MIN_TRANSF_ minutos. */
 function instalarConfirmacionTransferencias() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'confirmarTransferenciasSantander') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('confirmarTransferenciasSantander').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('confirmarTransferenciasSantander').timeBased().everyMinutes(MIN_TRANSF_).create();
+  PropertiesService.getScriptProperties().setProperty('TRANSF_ACTIVADOR_MIN', String(MIN_TRANSF_));
 }
