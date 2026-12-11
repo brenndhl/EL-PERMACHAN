@@ -995,15 +995,21 @@
   });
   function provs() { return (CAJA && CAJA.proveedores || []).map(function (x) { return '<option value="' + esc(x[0]) + '">'; }).join(''); }
   $('nv-pago').onclick = function () {
-    $('nv-form').innerHTML = '<div class="card form"><b>Nuevo pago a proveedor</b><label>Proveedor</label><input id="np-prov" list="dl-np"><datalist id="dl-np">' + provs() + '</datalist>' +
+    $('nv-form').innerHTML = '<div class="card form"><b>Nuevo pago a proveedor</b><label>Proveedor</label><select id="np-provsel"><option value="">— Elige el proveedor —</option>' +
+      (CAJA && CAJA.provLista || []).map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[0]) + '</option>'; }).join('') + '<option value="__otro">Otro (escribir cuál)…</option></select>' +
+      '<input id="np-prov" list="dl-np" placeholder="¿Cuál? Escribe el nombre del proveedor" style="display:none;margin-top:6px"><datalist id="dl-np">' + provs() + '</datalist>' +
       '<label>Correo del proveedor</label><input id="np-correo" type="email"><div class="dos"><div><label>Importe ($)</label><input id="np-imp" inputmode="decimal"></div>' +
       '<div><label>Pagar antes del</label><input id="np-lim" type="date"></div></div><label>Concepto</label><input id="np-con"><label>Estado</label><select id="np-est"><option value="Pendiente">Pendiente de pagar</option><option value="Pagado">Ya está pagado</option></select><label>Tipo</label><select id="np-tipo"><option>Proveedor</option><option>Compra de pedido</option></select><label>Factura o nota (opcional)</label><input id="np-adj" type="file" accept="image/*,application/pdf">' +
       '<div class="acc"><button class="x-ok" id="np-ok">Guardar pago</button><button class="x-re" onclick="document.getElementById(\'nv-form\').innerHTML=\'\'">Cancelar</button></div><div id="np-r"></div></div>';
-    $('np-prov').onchange = function () { var x = (CAJA.proveedores || []).filter(function (p) { return p[0] === $('np-prov').value; })[0]; if (x && x[1] && !$('np-correo').value) $('np-correo').value = x[1]; };
+    var npCorreo = function (n) { var x = (CAJA.proveedores || []).filter(function (p) { return p[0] === n; })[0]; if (x && x[1] && !$('np-correo').value) $('np-correo').value = x[1]; };
+    var npProv = function () { return $('np-provsel').value === '__otro' ? $('np-prov').value.trim() : $('np-provsel').value; };
+    $('np-provsel').onchange = function () { var o = this.value === '__otro'; $('np-prov').style.display = o ? '' : 'none'; if (o) $('np-prov').focus(); else npCorreo(this.value); };
+    $('np-prov').onchange = function () { npCorreo($('np-prov').value); };
     $('np-ok').onclick = function () {
+      if (!npProv()) { $('np-r').innerHTML = '<div class="aviso no">Elige el proveedor (o «Otro» y escribe cuál).</div>'; return; }
       var b = this; b.disabled = true;
       leerArchivo($('np-adj'), function (adj) {
-        run('cajaNuevoPago', [K, { proveedor: $('np-prov').value, correo: $('np-correo').value, importe: $('np-imp').value, limite: $('np-lim').value, concepto: $('np-con').value, adjunto: adj, estado: $('np-est').value, tipo: $('np-tipo').value }],
+        run('cajaNuevoPago', [K, { proveedor: npProv(), correo: $('np-correo').value, importe: $('np-imp').value, limite: $('np-lim').value, concepto: $('np-con').value, adjunto: adj, estado: $('np-est').value, tipo: $('np-tipo').value }],
           function (r) { $('nv-form').innerHTML = '<div class="aviso ok">Pago ' + esc(r.id) + ' guardado.</div>'; PV = 'pagos'; cargarProv(); }, $('np-r'));
         setTimeout(function () { b.disabled = false; }, 1500);
       });
