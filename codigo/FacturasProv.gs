@@ -1,8 +1,8 @@
 /****************************************************************
  * FACTURAS DE PROVEEDORES (#17 y #20)
  *  - Cada hora revisa en Gmail los correos con XML de CFDI que aún no tienen la etiqueta
- *    «Permachan/Factura revisada»: comprueba los datos del receptor y lo apunta en la hoja
- *    «Facturas proveedores».
+ *    «Fact_Proveedores»: comprueba los datos del receptor y lo apunta en la hoja «Facturas proveedores».
+ *    Solo lleva esa etiqueta lo que de verdad es factura de un proveedor (ver Etiquetas.gs).
  *  - Las correctas se mandan a la contadora en UN correo al día (~18:00, con PDF + XML).
  *  - Las que traen errores NO se mandan: aparecen en Administración → Proveedores y desde ahí se
  *    puede pedir al proveedor que las corrija.
@@ -14,7 +14,7 @@
 const HOJA_FACT_PROV_ = 'Facturas proveedores';
 const COL_FACT_PROV = ['ID', 'Recibida el', 'Proveedor', 'RFC emisor', 'Nombre emisor', 'UUID', 'Folio', 'Fecha factura', 'Total',
   'Estado', 'Errores', 'Correo remitente', 'Mensaje ID', 'Archivos', 'Enviada a contadora', 'Aviso al proveedor'];
-const ETQ_FACT_REV_ = 'Permachan/Factura revisada';
+const ETQ_FACT_REV_ = 'Fact_Proveedores';   // antes «Permachan/Factura revisada» (Etiquetas.gs pasa los correos viejos)
 const REGIMEN_RECEPTOR_ = '626';   // RESICO
 const USO_CFDI_ = 'G03';           // Gastos en general
 
@@ -142,15 +142,21 @@ function limpiarFacturasNuestras_(sh) {
 
 function revisarFacturasProveedores() {
   try { asegurarActivadorTransf_(); } catch (e) { Logger.log('Activador transferencias: ' + e); }
+  try { ordenarEtiquetasCorreo(); } catch (e) { Logger.log('Etiquetas: ' + e); }
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     limpiarFacturasNuestras_(hojaFactProv_());
     altaProveedoresPendientes_(hojaFactProv_());
     const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
-    const hilos = GmailApp.search('has:attachment filename:xml -label:"' + ETQ_FACT_REV_ + '" newer_than:30d', 0, 30);
+    // Sin lo que manda la propia app (from:me) ni las facturas a clientes de la contadora (Fact_Clientes).
+    const hilos = GmailApp.search('has:attachment filename:xml -from:me -label:"' + ETQ_FACT_REV_ + '" -label:"' + ETIQUETA_IMPORTADO_ +
+      '" newer_than:30d', 0, 50);
     const sh = hojaFactProv_();
     const uuids = {}; leerTabla_(sh).forEach(r => { if (r['UUID']) uuids[String(r['UUID'])] = true; });
+    const vistos = hilosSinFactProv_();
     hilos.forEach(h => {
+      if (vistos.indexOf(h.getId()) >= 0) return;
+      let deProv = false;   // solo se etiqueta Fact_Proveedores si trae una factura de proveedor
       h.getMessages().forEach(m => {
         const adj = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
         const xmls = adj.filter(a => /\.xml$/i.test(a.getName()));
@@ -159,6 +165,7 @@ function revisarFacturasProveedores() {
           const d = leerCfdi_(a.getDataAsString('UTF-8'));
           if (d.error) return;                                   // XML que no es factura: se ignora
           if (esFacturaNuestra_(d)) return;                      // la emitimos NOSOTROS (a un cliente o complemento): no es de proveedor
+          deProv = true;
           if (d.uuid && uuids[d.uuid]) return;                   // ya registrada
           const err = erroresFactura_(d, pdfs.length > 0);
           const remit = m.getFrom();
@@ -172,7 +179,7 @@ function revisarFacturasProveedores() {
           if (d.uuid) uuids[d.uuid] = true;
         });
       });
-      h.addLabel(etq);
+      if (deProv) h.addLabel(etq); else anotarHiloSinFactProv_(h.getId());
     });
   } finally { lock.releaseLock(); }
 }

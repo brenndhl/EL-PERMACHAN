@@ -141,7 +141,7 @@ function transfBorrar(k, id) {
 
 /* ===================== Confirmación con el correo de Santander (#21) ===================== */
 
-const ETQ_TRANSF_ = 'Permachan/Transferencia leída';
+const ETQ_TRANSF_ = 'Transferencias_Clientes';   // antes «Permachan/Transferencia leída»
 const DIAS_CRUCE_ = 1;   // la fecha apuntada y la del banco pueden diferir hasta 1 día
 
 function difDias_(a, b) { return Math.abs(Math.round((fechaMediodia_(a) - fechaMediodia_(b)) / 86400000)); }
