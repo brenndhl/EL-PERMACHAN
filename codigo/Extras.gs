@@ -396,7 +396,13 @@ function cajaDatos(k) {
   try { cortes = cortesDatos_(); } catch (err) { Logger.log(err); }
   const corteHoy = (cortes.lista || []).some(c => c.fecha === ymd_(new Date()));
   return { ok: true, duena: esDuena_(k), pagos: pagos, pedidos: pedidos, cortes: cortes, corteHoy: corteHoy, horaCorte: HORA_AVISO_CORTE_, hoy: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-    hoyMx: hoyMx_(), transfPorDia: transf, proveedores: Object.keys(proveedores).sort((a, b) => a.localeCompare(b, 'es')).map(p => [p, proveedores[p]]) };
+    hoyMx: hoyMx_(), transfPorDia: transf, provLista: provListaMenu_(), proveedores: Object.keys(proveedores).sort((a, b) => a.localeCompare(b, 'es')).map(p => [p, proveedores[p]]) };
+}
+
+/** Proveedores de la pestaña Proveedores para el menú desplegable de pagos: [[nombre, correo], …] */
+function provListaMenu_() {
+  try { return proveedoresBase_().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(p => [p.nombre, p.correo]); }
+  catch (e) { Logger.log(e); return []; }
 }
 
 /** La cajera pide un pago a proveedor. p = {proveedor, correo, concepto, importe, limite:'yyyy-mm-dd', adjunto:{base64,tipo}} */
