@@ -28,7 +28,13 @@ window.EP_EDIT = (function () {
   function campo(c) {
     var v = c.valor == null ? '' : c.valor, id = 'epe-' + c.k, ancho = (c.tipo === 'largo' || c.tipo === 'prov' || c.k === 'concepto' || c.k === 'producto' || c.k === 'nombre') ? ' epe-ancho' : '';
     var input;
-    if (c.tipo === 'sel') input = '<select class="epm-in" data-k="' + c.k + '">' + c.opciones.map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+    if (c.tipo === 'prov' && c.opciones) {
+      var esta = c.opciones.indexOf(String(v)) >= 0, otro = v && !esta;
+      input = '<select class="epm-in" data-provsel="' + c.k + '"><option value="">— Elige el proveedor —</option>' + c.opciones.map(function (o) { return '<option' + (o === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') +
+        '<option value="__otro"' + (otro ? ' selected' : '') + '>Otro (escribir cuál)…</option></select>' +
+        '<input class="epm-in" type="text" data-k="' + c.k + '" value="' + esc(v) + '" placeholder="¿Cuál? Escribe el nombre del proveedor" style="margin-top:6px' + (otro ? '' : ';display:none') + '">';
+    }
+    else if (c.tipo === 'sel') input = '<select class="epm-in" data-k="' + c.k + '">' + c.opciones.map(function (o) { return '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
     else if (c.tipo === 'largo') input = '<textarea class="epm-in" data-k="' + c.k + '" rows="2">' + esc(v) + '</textarea>';
     else {
       var tipo = c.tipo === 'fecha' ? 'date' : c.tipo === 'hora' ? 'time' : c.tipo === 'email' ? 'email' : c.tipo === 'tel' ? 'tel' : c.tipo === 'entero' ? 'number' : 'text';
@@ -54,6 +60,10 @@ window.EP_EDIT = (function () {
       h += '<div data-epe="msg"></div></div>';
       zona.innerHTML = h;
       var z = zona.querySelector('[data-epe=msg]');
+      Array.prototype.forEach.call(zona.querySelectorAll('[data-provsel]'), function (s) {
+        var inp = zona.querySelector('[data-k="' + s.dataset.provsel + '"]');
+        s.onchange = function () { var o = s.value === '__otro'; inp.style.display = o ? '' : 'none'; inp.value = o ? '' : s.value; if (o) inp.focus(); };
+      });
       zona.querySelector('[data-epe=cerrar]').onclick = function () { zona.innerHTML = ''; zona.dataset.epe = ''; };
       var bg = zona.querySelector('[data-epe=guardar]');
       if (bg) bg.onclick = function () {
