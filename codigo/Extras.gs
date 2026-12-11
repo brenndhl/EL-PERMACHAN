@@ -1072,7 +1072,7 @@ function panelCajeraGuardar(k, c) {
 // Cada 30 minutos el sistema lee esos correos, guarda los archivos en la carpeta de facturas y los procesa
 // igual que si ella los hubiera subido: se los manda al cliente y aparecen en «Mis facturas».
 
-const ETIQUETA_IMPORTADO_ = 'EP facturas importadas';
+const ETIQUETA_IMPORTADO_ = 'Fact_Clientes';   // antes «EP facturas importadas»; ver Etiquetas.gs
 
 function remitentesContadora_() {
   const l = listaCorreos_([cfg_().CORREO_CONTADORA, 'jovhys@hotmail.com', cfg_().CORREOS_FACTURAS_EXTRA].join(','));
@@ -1085,7 +1085,7 @@ function importarCorreosContadora() {
   let guardados = 0, correos = 0;
   try {
     const etiqueta = GmailApp.getUserLabelByName(ETIQUETA_IMPORTADO_) || GmailApp.createLabel(ETIQUETA_IMPORTADO_);
-    const q = '(' + remitentesContadora_().map(c => 'from:' + c).join(' OR ') + ') has:attachment newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
+    const q = '(' + remitentesContadora_().map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
     const props = PropertiesService.getScriptProperties();
     const hechos = JSON.parse(props.getProperty('MSG_IMPORTADOS') || '[]');
     const carpeta = carpetaSubida_();
