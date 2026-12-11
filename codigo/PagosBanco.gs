@@ -1,0 +1,89 @@
+/****************************************************************
+ * PAGOS A PROVEEDORES VALIDADOS CON SANTANDER
+ * Cuando llega el aviso «Confirmación de transferencia» (de la cuenta ·6146 a un proveedor),
+ * el pago que apuntó la cajera queda Pagado y validado con el banco:
+ *   1. Busca un pago con el mismo importe, sin validar, de los últimos días (primero los pendientes).
+ *   2. Si no hay ninguno, lo apunta como «Pagado» de «Banco» (el dinero ya salió); cuando la cajera
+ *      lo apunte después con el mismo importe, se completa esa fila en vez de repetirlo.
+ * Corre con confirmarTransferenciasSantander (cada 5 min).
+ ****************************************************************/
+
+const DIAS_PAGO_BANCO_ = 4;   // la cajera puede apuntarlo unos días antes o después
+
+/** «Confirmación de transferencia … Importe: $$3,062.00 MXP MXN  Fecha: 10/12/2026  Hora: 16:12 hrs  Referencia: 9484601 …
+ *   a la cuenta terminación 1517 en BBVA MEXICO» */
+function datosPagoSantander_(texto, fechaCorreo) {
+  const t = String(texto || '').replace(/ /g, ' ').replace(/\*/g, '');
+  const im = /importe:?\s*\$*\s*([\d.,]+)/i.exec(t);
+  const fm = /fecha:?\s*(\d{2})[\/-](\d{2})[\/-](\d{4})/i.exec(t);
+  const hm = /hora:?\s*(\d{1,2}):(\d{2})/i.exec(t);
+  const ref = /referencia:?\s*([A-Za-z0-9]{3,40})/i.exec(t);
+  const cta = /a\s+la\s+cuenta\s+terminaci[oó]n\s+(\d{3,6})(?:\s+en\s+([^.\n]{2,40}))?/i.exec(t);
+  const destino = cta ? cta[1] : '', banco = cta && cta[2] ? cta[2].trim() : '';
+  const fecha = fm ? fm[3] + '-' + fm[2] + '-' + fm[1] : Utilities.formatDate(fechaCorreo, TZ_MX_, 'yyyy-MM-dd');
+  const hora = hm ? ('0' + hm[1]).slice(-2) + ':' + hm[2] : '12:00';
+  const cuando = Utilities.parseDate(fecha + ' ' + hora, TZ_MX_, 'yyyy-MM-dd HH:mm');
+  return { importe: im ? num_(im[1].replace(/,/g, '')) : 0, fecha: fecha, cuando: cuando, referencia: ref ? ref[1] : '', destino: destino, banco: banco };
+}
+
+/** Fila de un pago puesto por el banco que la cajera todavía no ha apuntado (mismo importe, últimos días). */
+function pagoBancoSinDueno_(importe) {
+  const v = leerTabla_(hojaPagoProv_()), hoy = Date.now();
+  for (let i = v.length - 1; i >= 0; i--) {
+    const r = v[i];
+    if (r['ID'] && String(r['Solicitado por']) === 'Banco' && Math.abs(num_(r['Importe']) - importe) < 0.005 &&
+        r['Fecha pago'] instanceof Date && hoy - r['Fecha pago'].getTime() <= DIAS_PAGO_BANCO_ * 86400000) return { fila: i + 2, id: String(r['ID']) };
+  }
+  return null;
+}
+
+/** Nombre del proveedor al que ya se le pagó antes a esa cuenta (para los pagos que pone el banco). */
+function proveedorPorCuenta_(filas, cuenta) {
+  if (!cuenta) return '';
+  for (let i = filas.length - 1; i >= 0; i--)
+    if (String(filas[i]['Cuenta destino']) === String(cuenta) && String(filas[i]['Solicitado por']) !== 'Banco') return String(filas[i]['Proveedor']);
+  return '';
+}
+
+/** Lee los avisos «Confirmación de transferencia» y valida los pagos. Devuelve cuántos tocó. */
+function validarPagosSantander_(remitentes) {
+  const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("Confirmación de transferencia") newer_than:10d', 0, 40);
+  if (!hilos.length) return 0;
+  const sh = hojaPagoProv_();
+  let n = 0;
+  hilos.forEach(h => h.getMessages().forEach(m => {
+    if (!correoSantanderValido_(m, remitentes)) return;
+    const d = datosPagoSantander_(m.getPlainBody(), m.getDate());
+    if (!(d.importe > 0)) return;
+    const filas = leerTabla_(sh);
+    const clave = d.referencia ? d.referencia + '|' + d.fecha : '';
+    if (filas.some(r => (clave && String(r['Referencia banco']) === clave) ||
+        (!clave && r['Validado banco'] instanceof Date && Math.abs(num_(r['Importe']) - d.importe) < 0.005 && r['Fecha pago'] instanceof Date && ymd_(r['Fecha pago']) === d.fecha))) return;   // ya leído
+    const ref = clave || (d.fecha + '|' + d.importe);
+    const cerca = r => {
+      const f = r['Fecha pago'] instanceof Date ? r['Fecha pago'] : r['Fecha solicitud'];
+      return f instanceof Date && Math.abs(f.getTime() - d.cuando.getTime()) <= DIAS_PAGO_BANCO_ * 86400000;
+    };
+    const libres = filas.map((r, i) => ({ r: r, i: i })).filter(o => o.r['ID'] && !(o.r['Validado banco'] instanceof Date) &&
+      Math.abs(num_(o.r['Importe']) - d.importe) < 0.005 && cerca(o.r));
+    // Primero los pendientes, luego los ya marcados como pagados; el más cercano en fecha.
+    libres.sort((a, b) => (a.r['Estado'] === 'Pagado') - (b.r['Estado'] === 'Pagado') ||
+      Math.abs((a.r['Fecha solicitud'] || 0) - d.cuando) - Math.abs((b.r['Fecha solicitud'] || 0) - d.cuando));
+    const ahora = new Date();
+    if (libres.length) {
+      const o = libres[0], cambios = { 'Validado banco': ahora, 'Referencia banco': ref, 'Cuenta destino': d.destino };
+      if (o.r['Estado'] !== 'Pagado') { cambios['Estado'] = 'Pagado'; cambios['Fecha pago'] = d.cuando; }
+      actualizarFila_(sh, COL_PAGOPROV, o.i + 2, cambios);
+      actividad_('Banco', 'Pago validado con Santander', o.r['ID'] + ' · ' + o.r['Proveedor'] + ' · $' + d.importe.toFixed(2));
+    } else {
+      const id = sigId_('SIG_PAGOPROV', 'P-');
+      const prov = proveedorPorCuenta_(filas, d.destino) || ('Sin apuntar · cuenta ·' + (d.destino || '?') + (d.banco ? ' ' + d.banco : ''));
+      agregarFila_(sh, COL_PAGOPROV, { 'ID': id, 'Fecha solicitud': d.cuando, 'Proveedor': prov, 'Correo proveedor': '', 'Concepto': 'Transferencia vista en Santander (falta apuntarla en caja)',
+        'Importe': d.importe, 'Fecha límite': '', 'Adjunto': '', 'Solicitado por': 'Banco', 'Estado': 'Pagado', 'Fecha pago': d.cuando, 'Comprobante': '',
+        'Correo al proveedor': '', 'Tipo': 'Proveedor', 'Validado banco': ahora, 'Referencia banco': ref, 'Cuenta destino': d.destino });
+      actividad_('Banco', 'Pago sin apuntar', id + ' · $' + d.importe.toFixed(2) + ' a ·' + d.destino);
+    }
+    n++;
+  }));
+  return n;
+}
