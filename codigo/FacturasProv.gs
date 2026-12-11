@@ -79,16 +79,13 @@ function erroresFactura_(d, tienePdf) {
   return err;
 }
 
-/** Proveedor de la lista por RFC emisor o por correo del remitente; si no, «Proveedor nuevo». */
-/** Proveedor de la lista que corresponde a una factura: 1) RFC, 2) correo remitente, 3) nombre guardado o del XML, 4) nombre parecido. */
+/** Proveedor de la lista que corresponde a una factura o pago: 1) RFC, 2) correo remitente,
+ *  3) nombre guardado o del XML (nombre, «otros nombres», tipo o parecido: ver provPorNombre_). */
 function provDeFactura_(lista, rfcEmisor, remitente, nombreEmisor, nombreGuardado) {
   const rfc = String(rfcEmisor || '').trim().toUpperCase(), rem = String(remitente || '').toLowerCase();
-  const kG = claveNombre_(String(nombreGuardado || '').replace(/^Proveedor nuevo:\s*/i, '')), kE = claveNombre_(nombreEmisor);
-  const parecido = p => { const k = claveNombre_(p.nombre); return k.length > 4 && [kG, kE].some(x => x.length > 4 && (x.indexOf(k) >= 0 || k.indexOf(x) >= 0)); };
   return (rfc && lista.filter(p => p.rfc === rfc)[0]) ||
-    lista.filter(p => p.correo && p.correo.split(/[,;\s]+/).some(c => c && rem.indexOf(c.toLowerCase()) >= 0))[0] ||
-    lista.filter(p => { const k = claveNombre_(p.nombre); return k && (k === kG || k === kE); })[0] ||
-    lista.filter(parecido)[0] || null;
+    (rem && lista.filter(p => p.correo && p.correo.split(/[,;\s]+/).some(c => c && rem.indexOf(c.toLowerCase()) >= 0))[0]) ||
+    provPorNombre_(lista, nombreGuardado) || provPorNombre_(lista, nombreEmisor) || null;
 }
 
 function esNoResponder_(correo) { return /no-?reply|no-?respon|notificaci|facturacion@.*(sat|pac)|mailer-daemon/i.test(String(correo || '')); }
