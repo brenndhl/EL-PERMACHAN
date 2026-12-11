@@ -13,7 +13,7 @@
 
 const HOJA_FACT_PROV_ = 'Facturas proveedores';
 const COL_FACT_PROV = ['ID', 'Recibida el', 'Proveedor', 'RFC emisor', 'Nombre emisor', 'UUID', 'Folio', 'Fecha factura', 'Total',
-  'Estado', 'Errores', 'Correo remitente', 'Mensaje ID', 'Archivos', 'Enviada a contadora', 'Aviso al proveedor'];
+  'Estado', 'Errores', 'Correo remitente', 'Mensaje ID', 'Archivos', 'Enviada a contadora', 'Aviso al proveedor', 'Llegó a'];
 const ETQ_FACT_REV_ = 'Fact_Proveedores';   // antes «Permachan/Factura revisada» (Etiquetas.gs pasa los correos viejos)
 const REGIMEN_RECEPTOR_ = '626';   // RESICO
 const USO_CFDI_ = 'G03';           // Gastos en general
@@ -140,6 +140,31 @@ function limpiarFacturasNuestras_(sh) {
   });
 }
 
+/** Correos nuestros (no son de proveedor): la cuenta de la app, la de Brenda y lo de Config > CORREOS_PROPIOS. */
+function correosPropios_() {
+  let yo = ''; try { yo = Session.getEffectiveUser().getEmail(); } catch (e) { yo = ''; }
+  return listaCorreos_([yo, 'elpermachan@gmail.com', 'calzadaleticia95@gmail.com', cfg_().CORREOS_PROPIOS, cfg_().CORREO_DUENA].join(','))
+    .map(c => c.toLowerCase());
+}
+function soloCorreo_(s) { const m = String(s || '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); return m ? m[0].toLowerCase() : ''; }
+
+/** Remitente real de un correo: si lo reenvió a mano una cuenta nuestra («Fwd:»), el «De:» original del texto. */
+function remitenteReal_(m, propios) {
+  const from = m.getFrom();
+  if (propios.indexOf(soloCorreo_(from)) < 0) return from;
+  const cuerpo = String(m.getPlainBody() || '');
+  const re = /^\s*(?:De|From)\s*:\s*(.+)$/gim;
+  let x;
+  while ((x = re.exec(cuerpo))) { const c = soloCorreo_(x[1]); if (c && propios.indexOf(c) < 0) return x[1].trim(); }
+  return from;
+}
+
+/** A qué cuenta llegó: «calzadaleticia95» si se lo mandaron a ella (filtro de reenvío o reenvío a mano), si no «elpermachan». */
+function cuentaDeLlegada_(m) {
+  const txt = [m.getTo(), m.getCc(), m.getFrom(), (function () { try { return m.getHeader('X-Forwarded-For'); } catch (e) { return ''; } })()].join(' ').toLowerCase();
+  return txt.indexOf('calzadaleticia95') >= 0 ? 'calzadaleticia95' : 'elpermachan';
+}
+
 function revisarFacturasProveedores() {
   try { asegurarActivadorTransf_(); } catch (e) { Logger.log('Activador transferencias: ' + e); }
   try { ordenarEtiquetasCorreo(); } catch (e) { Logger.log('Etiquetas: ' + e); }
@@ -148,40 +173,113 @@ function revisarFacturasProveedores() {
     limpiarFacturasNuestras_(hojaFactProv_());
     altaProveedoresPendientes_(hojaFactProv_());
     const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
-    // Sin lo que manda la propia app (from:me) ni las facturas a clientes de la contadora (Fact_Clientes).
-    const hilos = GmailApp.search('has:attachment filename:xml -from:me -label:"' + ETQ_FACT_REV_ + '" -label:"' + ETIQUETA_IMPORTADO_ +
-      '" newer_than:30d', 0, 50);
     const sh = hojaFactProv_();
-    const uuids = {}; leerTabla_(sh).forEach(r => { if (r['UUID']) uuids[String(r['UUID'])] = true; });
+    const uuids = {}, msgs = {};
+    leerTabla_(sh).forEach(r => { if (r['UUID']) uuids[String(r['UUID'])] = true; if (r['Mensaje ID']) msgs[String(r['Mensaje ID'])] = true; });
+    const propios = correosPropios_();
     const vistos = hilosSinFactProv_();
-    hilos.forEach(h => {
-      if (vistos.indexOf(h.getId()) >= 0) return;
-      let deProv = false;   // solo se etiqueta Fact_Proveedores si trae una factura de proveedor
-      h.getMessages().forEach(m => {
-        const adj = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
-        const xmls = adj.filter(a => /\.xml$/i.test(a.getName()));
-        const pdfs = adj.filter(a => /\.pdf$/i.test(a.getName()));
-        xmls.forEach(a => {
-          const d = leerCfdi_(a.getDataAsString('UTF-8'));
-          if (d.error) return;                                   // XML que no es factura: se ignora
-          if (esFacturaNuestra_(d)) return;                      // la emitimos NOSOTROS (a un cliente o complemento): no es de proveedor
-          deProv = true;
-          if (d.uuid && uuids[d.uuid]) return;                   // ya registrada
-          const err = erroresFactura_(d, pdfs.length > 0);
-          const remit = m.getFrom();
-          const f = d.comp.Fecha ? new Date(d.comp.Fecha) : '';
-          const idFP = sigId_('SIG_FACTPROV', 'FP-');
-          agregarFila_(sh, COL_FACT_PROV, { 'ID': idFP, 'Recibida el': m.getDate(),
-            'Proveedor': proveedorDeFactura_(d.emisor.Rfc, remit, d.emisor.Nombre, idFP), 'RFC emisor': d.emisor.Rfc || '', 'Nombre emisor': d.emisor.Nombre || '',
-            'UUID': d.uuid, 'Folio': (d.comp.Serie || '') + (d.comp.Folio || ''), 'Fecha factura': f, 'Total': num_(d.comp.Total),
-            'Estado': err.length ? 'Con errores' : 'Correcta', 'Errores': err.join(' | '), 'Correo remitente': remit, 'Mensaje ID': m.getId(),
-            'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | ') });
-          if (d.uuid) uuids[d.uuid] = true;
+    // Sin lo que manda la propia app (from:me) ni las facturas a clientes de la contadora (Fact_Clientes).
+    // Se pasa página a página: los hilos que ya se vio que no son de proveedor no deben tapar a los nuevos.
+    const q = 'has:attachment filename:xml -from:me -label:"' + ETQ_FACT_REV_ + '" -label:"' + ETIQUETA_IMPORTADO_ + '" newer_than:45d';
+    let hechos = 0;
+    for (let ini = 0; ini < 500 && hechos < 40; ini += 50) {
+      const hilos = GmailApp.search(q, ini, 50);
+      hilos.forEach(h => {
+        if (hechos >= 40 || vistos.indexOf(h.getId()) >= 0) return;
+        hechos++;
+        let deProv = false;   // solo se etiqueta Fact_Proveedores si trae una factura de proveedor
+        const mensajes = h.getMessages();
+        // PDF de todo el hilo: a veces el PDF y el XML llegan en correos distintos del mismo hilo.
+        const pdfsHilo = [];
+        mensajes.forEach(m => m.getAttachments({ includeInlineImages: false, includeAttachments: true }).forEach(a => { if (/\.pdf$/i.test(a.getName())) pdfsHilo.push(a.getName()); }));
+        mensajes.forEach(m => {
+          const adj = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
+          const xmls = adj.filter(a => /\.xml$/i.test(a.getName()));
+          const pdfs = adj.filter(a => /\.pdf$/i.test(a.getName()));
+          xmls.forEach(a => {
+            const d = leerCfdi_(a.getDataAsString('UTF-8'));
+            if (d.error) return;                                   // XML que no es factura: se ignora
+            if (esFacturaNuestra_(d)) return;                      // la emitimos NOSOTROS (a un cliente o complemento): no es de proveedor
+            deProv = true;
+            if (d.uuid && uuids[d.uuid]) return;                   // ya registrada
+            const err = erroresFactura_(d, pdfs.length > 0 || pdfsHilo.length > 0);
+            const remit = remitenteReal_(m, propios);
+            const f = d.comp.Fecha ? new Date(d.comp.Fecha) : '';
+            const idFP = sigId_('SIG_FACTPROV', 'FP-');
+            agregarFila_(sh, COL_FACT_PROV, { 'ID': idFP, 'Recibida el': m.getDate(),
+              'Proveedor': proveedorDeFactura_(d.emisor.Rfc, propios.indexOf(soloCorreo_(remit)) >= 0 ? '' : remit, d.emisor.Nombre, idFP), 'RFC emisor': d.emisor.Rfc || '', 'Nombre emisor': d.emisor.Nombre || '',
+              'UUID': d.uuid, 'Folio': (d.comp.Serie || '') + (d.comp.Folio || ''), 'Fecha factura': f, 'Total': num_(d.comp.Total),
+              'Estado': err.length ? 'Con errores' : 'Correcta', 'Errores': err.join(' | '), 'Correo remitente': remit, 'Mensaje ID': m.getId(),
+              'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | '), 'Llegó a': cuentaDeLlegada_(m) });
+            if (d.uuid) uuids[d.uuid] = true;
+            msgs[m.getId()] = true;
+            try { cerrarPdfSinXml_(sh, idFP); } catch (e) { Logger.log(e); }
+          });
         });
+        if (deProv) h.addLabel(etq); else anotarHiloSinFactProv_(h.getId());
       });
-      if (deProv) h.addLabel(etq); else anotarHiloSinFactProv_(h.getId());
-    });
+      if (hilos.length < 50) break;
+    }
+    try { revisarPdfSinXml_(sh, msgs, propios); } catch (e) { Logger.log('PDF sin XML: ' + e); }
+    try { rellenarLlegada_(sh); } catch (e) { Logger.log('Llegó a: ' + e); }
   } finally { lock.releaseLock(); }
+}
+
+/** Facturas apuntadas antes de existir la columna «Llegó a»: se rellena mirando el correo (20 por vez). */
+function rellenarLlegada_(sh) {
+  const c = COL_FACT_PROV.indexOf('Llegó a') + 1;
+  let n = 0;
+  leerTabla_(sh).forEach((r, i) => {
+    if (n >= 20 || !r['ID'] || r['Llegó a'] || !r['Mensaje ID']) return;
+    n++;
+    let v = '—';
+    try { v = cuentaDeLlegada_(GmailApp.getMessageById(String(r['Mensaje ID']))); } catch (e) { v = '—'; }
+    sh.getRange(i + 2, c).setValue(v);
+  });
+}
+
+/** Al llegar el XML de un proveedor, se da por resuelto su aviso «solo PDF» de los 15 días anteriores o posteriores. */
+function cerrarPdfSinXml_(sh, idNuevo) {
+  const filas = leerTabla_(sh), nueva = filas.filter(r => String(r['ID']) === idNuevo)[0];
+  if (!nueva) return;
+  const t = r => (r['Recibida el'] instanceof Date ? r['Recibida el'].getTime() : 0);
+  const cE = COL_FACT_PROV.indexOf('Estado') + 1, cR = COL_FACT_PROV.indexOf('Errores') + 1;
+  filas.forEach((r, i) => {
+    if (r['Estado'] !== 'Con errores' || r['UUID'] || !/solo el PDF/.test(String(r['Errores'])) || r['Proveedor'] !== nueva['Proveedor']) return;
+    if (Math.abs(t(r) - t(nueva)) > 15 * 86400000) return;
+    sh.getRange(i + 2, cE).setValue('Descartada');
+    sh.getRange(i + 2, cR).setValue(String(r['Errores']) + ' → Resuelto: llegó el XML (' + idNuevo + ').');
+  });
+}
+
+/** Proveedores conocidos que mandan solo el PDF (sin XML): se apunta como «Con errores — falta el XML»
+ *  para que se vea en Proveedores y se le pueda pedir. Solo correos de proveedores de la lista. */
+function revisarPdfSinXml_(sh, msgs, propios) {
+  const lista = proveedoresBase_();
+  const correos = [];
+  lista.forEach(p => String(p.correo || '').split(/[,;\s]+/).forEach(c => { c = c.trim().toLowerCase(); if (c && propios.indexOf(c) < 0 && correos.indexOf(c) < 0) correos.push(c); }));
+  if (!correos.length) return;
+  const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
+  const q = '(' + correos.map(c => 'from:' + c).join(' OR ') + ') has:attachment filename:pdf -filename:xml -label:"' + ETQ_FACT_REV_ + '" newer_than:45d';
+  GmailApp.search(q, 0, 30).forEach(h => {
+    let alguno = false;
+    h.getMessages().forEach(m => {
+      if (msgs[m.getId()]) return;
+      const adj = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
+      if (adj.some(a => /\.xml$/i.test(a.getName()))) return;
+      const pdfs = adj.filter(a => /\.pdf$/i.test(a.getName()));
+      if (!pdfs.length) return;
+      const remit = m.getFrom(), p = provDeFactura_(lista, '', remit, '', '');
+      if (!p) return;
+      const idFP = sigId_('SIG_FACTPROV', 'FP-');
+      agregarFila_(sh, COL_FACT_PROV, { 'ID': idFP, 'Recibida el': m.getDate(), 'Proveedor': p.nombre, 'RFC emisor': p.rfc || '', 'Nombre emisor': '',
+        'UUID': '', 'Folio': '', 'Fecha factura': m.getDate(), 'Total': 0, 'Estado': 'Con errores',
+        'Errores': 'Mandó solo el PDF: falta el XML de la factura (sin XML no se puede comprobar ni deducir).', 'Correo remitente': remit, 'Mensaje ID': m.getId(),
+        'Archivos': pdfs.map(x => x.getName()).join(' | '), 'Llegó a': cuentaDeLlegada_(m) });
+      msgs[m.getId()] = true; alguno = true;
+    });
+    if (alguno) h.addLabel(etq);
+  });
 }
 
 /* ---------------------------- Resumen diario a la contadora ---------------------------- */
@@ -278,6 +376,23 @@ function cruzarPagosProv_(lista, out) {
       if (mejor) { mejor.usado = true; h.pago = { id: mejor.id, fecha: mejor.fecha, pagado: mejor.pagado }; }
       else h.pago = null;
     });
+    // Una factura que junta varios pagos (p. ej. el gas o el marisco de la semana): suma de pagos libres a ±45 días.
+    x.hist.filter(h => h.estado !== 'Descartada' && !h.pago && h.total > 0).forEach(h => {
+      const libres = ps.filter(q => !q.usado && (!h.ts || !q.ts || (q.ts <= h.ts + 10 * DIA && q.ts >= h.ts - 45 * DIA))).slice(0, 12);
+      const combo = sumaExacta_(libres.map(q => q.importe), h.total, 1);
+      if (!combo) return;
+      combo.forEach(i => { libres[i].usado = true; });
+      const usados = combo.map(i => libres[i]);
+      h.pago = { id: usados.map(q => q.id).join(' + '), fecha: usados.map(q => q.fecha).sort().pop(), pagado: usados.every(q => q.pagado), varios: usados.length };
+    });
+    // Un pago que cubre varias facturas: suma de facturas sin pago.
+    ps.filter(q => !q.usado).forEach(q => {
+      const sin = x.hist.filter(h => h.estado !== 'Descartada' && !h.pago && h.total > 0 && (!h.ts || !q.ts || Math.abs(q.ts - h.ts) <= 45 * DIA)).slice(0, 12);
+      const combo = sumaExacta_(sin.map(h => h.total), q.importe, 1);
+      if (!combo || combo.length < 2) return;
+      q.usado = true;
+      combo.forEach(i => { sin[i].pago = { id: q.id, fecha: q.fecha, pagado: q.pagado, compartido: combo.length }; });
+    });
     const m = { facturado: 0, pagado: 0, nFact: 0, nPagos: 0, pagosSinFactura: 0 };
     x.hist.forEach(h => { if (h.estado !== 'Descartada' && h.fecha.slice(0, 7) === mes) { m.facturado += h.total; m.nFact++; } });
     ps.forEach(q => {
@@ -339,7 +454,9 @@ function informeFacturasProv(k, mes) {
   const tz = Session.getScriptTimeZone();
   mes = /^\d{4}-\d{2}$/.test(String(mes || '')) ? String(mes) : Utilities.formatDate(new Date(), tz, 'yyyy-MM');
   try { unirProveedoresConocidos_(); } catch (e) { Logger.log(e); }
-  const lista = proveedoresBase_(), filas = {};
+  const lista = proveedoresBase_(), filas = {}, llegada = { elpermachan: 0, calzadaleticia95: 0 };
+  let ultCalzada = null;
+  leerTabla_(hojaFactProv_()).forEach(r => { if (r['Llegó a'] === 'calzadaleticia95' && r['Recibida el'] instanceof Date && (!ultCalzada || r['Recibida el'] > ultCalzada)) ultCalzada = r['Recibida el']; });
   const fila = p => filas[p.id] || (filas[p.id] = { id: p.id, nombre: p.nombre, tipo: p.tipo, correo: p.correo, whatsapp: p.whatsapp,
     nFact: 0, facturado: 0, nErr: 0, folios: [], nPagos: 0, pagado: 0, nPend: 0, pendiente: 0 });
   lista.forEach(fila);
@@ -351,6 +468,8 @@ function informeFacturasProv(k, mes) {
     const p = provDeFactura_(lista, r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['Proveedor']);
     if (!p) return;
     const x = fila(p);
+    const via = String(r['Llegó a'] || '');
+    if (via === 'calzadaleticia95' || via === 'elpermachan') llegada[via]++;
     if (est === 'Con errores') x.nErr++;
     else { x.nFact++; x.facturado += num_(r['Total']); }
     x.folios.push((r['Folio'] ? String(r['Folio']) + ' · ' : '') + ymd_(f).slice(8) + '/' + mes.slice(5) + ' · $' + num_(r['Total']).toFixed(2) + (est === 'Con errores' ? ' (con errores)' : ''));
@@ -376,5 +495,21 @@ function informeFacturasProv(k, mes) {
   }).sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre, 'es'));
   const cuenta = e => out.filter(x => x.estado === e).length;
   return { ok: true, mes: mes, lista: out, resumen: { ok: cuenta('ok'), falta: cuenta('falta'), errores: cuenta('errores'), nada: cuenta('nada') },
+    llegada: llegada, ultimaCalzada: ultCalzada ? fmtFecha_(ultCalzada, true) : '',
     sinProveedor: Object.keys(sinProv).map(n => ({ nombre: n, importe: r2(sinProv[n]) })) };
+}
+
+/** Índices de valores (2 o más, máx. 12) que suman «objetivo» ±tol; null si no hay. Primero las combinaciones más cortas. */
+function sumaExacta_(vals, objetivo, tol) {
+  const n = Math.min(vals.length, 12);
+  let mejor = null;
+  for (let m = 1; m < (1 << n); m++) {
+    let s = 0, k = 0;
+    for (let i = 0; i < n; i++) if (m & (1 << i)) { s += vals[i]; k++; }
+    if (k < 2 || Math.abs(s - objetivo) > tol) continue;
+    if (!mejor || k < mejor.k) mejor = { m: m, k: k };
+  }
+  if (!mejor) return null;
+  const out = []; for (let i = 0; i < n; i++) if (mejor.m & (1 << i)) out.push(i);
+  return out;
 }
