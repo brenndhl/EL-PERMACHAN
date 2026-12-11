@@ -196,11 +196,18 @@ function hojaTieneClave_(k) {
   const sh = hoja_(HOJAS.CONFIG), n = sh.getLastRow();
   return n > 1 && sh.getRange(2, 1, n - 1, 1).getValues().some(r => String(r[0]).trim() === k);
 }
+/** Huella SHA-256 de la cuenta de la dueña donde llegan los avisos de Santander (el repo es público: no se pone el correo). */
+const REENVIO_SANTANDER_HUELLAS_ = ['d092d7817e11cf71fba15c836475bd48eea6ef75ddea5b9f5975d0c9bd10d5cb'];
+function huellaCorreo_(c) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(c), Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+}
 function correoSantanderValido_(m, remitentes) {
   const de = String(m.getFrom() || '').toLowerCase();
   if (/santander\.com\.mx/.test(de)) return true;
   const quien = (/<([^>]+)>/.exec(de) || [null, de])[1].trim();
-  return remitentes.indexOf(quien) >= 0 && m.getPlainBody().toLowerCase().indexOf(SANTANDER_DE_) >= 0;
+  const deConfianza = remitentes.indexOf(quien) >= 0 || REENVIO_SANTANDER_HUELLAS_.indexOf(huellaCorreo_(quien)) >= 0;
+  return deConfianza && m.getPlainBody().toLowerCase().indexOf(SANTANDER_DE_) >= 0;
 }
 
 /** Activador cada MIN_TRANSF_ min: lee los correos de Santander y confirma (o añade) las transferencias. */
