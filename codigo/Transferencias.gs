@@ -162,17 +162,45 @@ function ligarConBanco_(sh, monto, fecha, quien, nombre) {
 
 /** Saca monto, fecha, ordenante y clave de rastreo del texto de un correo de Santander.
  *  Correo real (asunto «Has recibido un depósito a tu cuenta», de notificacion@operaciones.santander.com.mx):
- *  «recibiste vía SPEI un abono por $920.00 MXN … Fecha: 30/11/2026 … Clave de rastreo: MBAN01… Concepto de pago: …» */
+ *  «ABONO VÍA SPEI … recibiste vía SPEI un abono por $190.00 MXN a tu cuenta terminación 6146. Fecha: 10/12/2026
+ *   Hora: 13:38 hrs  Banco emisor: BBVA MEXICO  Cuenta origen: 4975  Clave de rastreo: MBAN01…  Concepto de pago: coctel»
+ *  Sirve igual si llega reenviado a mano («Fwd:», con la cabecera del reenvío delante). */
 function datosCorreoSantander_(texto, fechaCorreo) {
-  const t = String(texto || '').replace(/\u00a0/g, ' ');
-  const m = /\$\s*([\d.,]+)/.exec(t) || /(?:importe|monto)[^\d]{0,20}([\d.,]+)/i.exec(t);
+  const t = String(texto || '').replace(/\u00a0/g, ' ').replace(/\*/g, '');
+  const campo = re => { const x = re.exec(t); return x ? x[1].trim() : ''; };
+  const m = /abono\s+por\s+\$\s*([\d.,]+)/i.exec(t) || /\$\s*([\d.,]+)/.exec(t) || /(?:importe|monto)[^\d]{0,20}([\d.,]+)/i.exec(t);
   const monto = m ? num_(m[1].replace(/,/g, '')) : 0;
   const cr = /clave\s+de\s+rastreo[:\s]*([A-Za-z0-9]{8,40})/i.exec(t);
-  const ord = /(?:ordenante|de parte de|enviada? por|remitente|nombre del ordenante)[:\s]*([^\n\r|]{3,80})/i.exec(t);
-  const fm = /(\d{2})[\/-](\d{2})[\/-](\d{4})/.exec(t);
+  const ord = campo(/(?:ordenante|de parte de|enviada? por|remitente|nombre del ordenante)[:\s]*([^\n\r|]{3,80})/i);
+  const fm = /fecha:?\s*(\d{2})[\/-](\d{2})[\/-](\d{4})/i.exec(t) || /(\d{2})[\/-](\d{2})[\/-](\d{4})/.exec(t);
   const fecha = fm ? fm[3] + '-' + fm[2] + '-' + fm[1] : Utilities.formatDate(fechaCorreo, TZ_MX_, 'yyyy-MM-dd');
-  const conc = /concepto(?:\s+de\s+pago)?[:\s]*([^\n\r|]{2,80})/i.exec(t);
-  return { monto: monto, fecha: fecha, nombre: ord ? ord[1].trim() : (conc ? 'Concepto: ' + conc[1].trim() : ''), clave: cr ? cr[1] : '' };
+  const conc = campo(/concepto(?:\s+de\s+pago)?[:\s]*([^\n\r|]{2,80})/i);
+  const banco = campo(/banco\s+emisor[:\s]*([^\n\r|]{2,60})/i);
+  const origen = campo(/cuenta\s+origen[:\s]*(\d{3,20})/i);
+  const extra = [banco && origen ? banco + ' ·' + origen.slice(-4) : banco, conc ? '«' + conc + '»' : ''].filter(String).join(' ');
+  return { monto: monto, fecha: fecha, nombre: ord || extra, clave: cr ? cr[1] : '' };
+}
+
+/** Avisos de Santander que hay que leer: los que llegan directos o por el filtro de reenvío (conservan el remitente
+ *  de Santander) y los que alguien de la casa reenvía a mano (el remitente es ella, pero el texto trae la cabecera
+ *  «De: Santander <notificacion@operaciones.santander.com.mx>»). */
+const SANTANDER_DE_ = 'notificacion@operaciones.santander.com.mx';
+function remitentesReenvioSantander_() {
+  const c = cfg_();
+  if (c.CORREOS_REENVIO_SANTANDER === undefined && !hojaTieneClave_('CORREOS_REENVIO_SANTANDER')) setConfig_('CORREOS_REENVIO_SANTANDER', '');   // correos que reenvían avisos (separados por comas)
+  const extra = String(c.CORREOS_REENVIO_SANTANDER || '').split(/[,;\s]+/);
+  return [String(c.CORREO_ADMIN || ''), Session.getEffectiveUser().getEmail()].concat(extra)
+    .map(x => String(x).trim().toLowerCase()).filter(String);
+}
+function hojaTieneClave_(k) {
+  const sh = hoja_(HOJAS.CONFIG), n = sh.getLastRow();
+  return n > 1 && sh.getRange(2, 1, n - 1, 1).getValues().some(r => String(r[0]).trim() === k);
+}
+function correoSantanderValido_(m, remitentes) {
+  const de = String(m.getFrom() || '').toLowerCase();
+  if (/santander\.com\.mx/.test(de)) return true;
+  const quien = (/<([^>]+)>/.exec(de) || [null, de])[1].trim();
+  return remitentes.indexOf(quien) >= 0 && m.getPlainBody().toLowerCase().indexOf(SANTANDER_DE_) >= 0;
 }
 
 /** Activador cada 15–30 min: lee los correos de Santander y confirma (o añade) las transferencias. */
@@ -180,10 +208,14 @@ function confirmarTransferenciasSantander() {
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
-    const hilos = GmailApp.search('from:santander subject:("recibido un depósito" OR "recibiste" OR "has recibido") -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
     const sh = hojaTransf_();
+    const remitentes = hilos.length ? remitentesReenvioSantander_() : [];
     hilos.forEach(h => {
+      let leido = false;   // si nadie de confianza lo mandó, no se etiqueta: se vuelve a mirar al añadir su correo en Config
       h.getMessages().forEach(m => {
+        if (!correoSantanderValido_(m, remitentes)) return;
+        leido = true;
         const d = datosCorreoSantander_(m.getPlainBody(), m.getDate());
         if (!(d.monto > 0)) return;
         const filas = leerTabla_(sh);
@@ -205,9 +237,17 @@ function confirmarTransferenciasSantander() {
           actividad_('Banco', 'Transferencia sin registrar', id + ' · $' + d.monto.toFixed(2));
         }
       });
-      h.addLabel(etq);
+      if (leido) h.addLabel(etq);
     });
   } finally { lock.releaseLock(); }
+}
+
+/** Si el activador de cada 15 min no existe, lo crea (se llama desde la revisión horaria de facturas de proveedores,
+ *  así no hace falta acordarse de ejecutar instalarConfirmacionTransferencias()). */
+function asegurarActivadorTransf_() {
+  if (ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'confirmarTransferenciasSantander')) return;
+  ScriptApp.newTrigger('confirmarTransferenciasSantander').timeBased().everyMinutes(15).create();
+  actividad_('Banco', 'Activador creado', 'Lectura de avisos de Santander cada 15 min');
 }
 
 /** Ejecutar una vez: activador cada 15 minutos. */
