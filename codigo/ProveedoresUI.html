@@ -41,7 +41,7 @@ window.EP_PROV = (function () {
       '<div class="epm-meta">Quién nos factura y a quién escribir por temas de facturas (régimen 626, uso G03, PDF + XML a elpermachan@gmail.com).</div></div>' +
       '<button class="epm-btn ok" type="button" data-pv="nuevo" style="white-space:nowrap">＋ Nuevo</button></div>' +
       '<input class="epm-in" type="search" data-pv="buscar" placeholder="🔍 Buscar por nombre, tipo, correo o teléfono…" style="margin-top:10px"></div>' +
-      '<div data-pv="errores"></div><div data-pv="form"></div><div data-pv="lista"><div class="epm-card">Cargando…</div></div>';
+      '<div data-pv="errores"></div><div data-pv="sueltos"></div><div data-pv="form"></div><div data-pv="lista"><div class="epm-card">Cargando…</div></div>';
     q('[data-pv=buscar]').addEventListener('input', pintar);
     cont.addEventListener('click', clic);
     cargar();
@@ -64,9 +64,23 @@ window.EP_PROV = (function () {
   function pintar() {
     var r = S.datos; if (!r) return;
     var t = norm(q('[data-pv=buscar]').value).trim();
-    var l = r.lista.filter(function (p) { return !t || norm([p.nombre, p.tipo, p.correo, p.telefono, p.notas].join(' ')).indexOf(t) >= 0; });
+    pintarSueltos();
+    var l = r.lista.filter(function (p) { return !t || norm([p.nombre, (p.alias || []).join(' '), p.tipo, p.correo, p.telefono, p.notas].join(' ')).indexOf(t) >= 0; });
     q('[data-pv=lista]').innerHTML = '<div class="epm-meta" style="margin:0 0 6px">' + l.length + ' proveedor' + (l.length === 1 ? '' : 'es') + '</div>' +
       (l.length ? l.map(tarjeta).join('') : '<div class="epm-card epm-meta" style="text-align:center">Sin resultados.</div>');
+  }
+  function opcionesProv(salvo) {
+    return '<option value="">— Elige el proveedor —</option>' + S.datos.lista.filter(function (p) { return p.id !== salvo; }).map(function (p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.tipo && p.tipo !== 'Otro' ? ' (' + esc(p.tipo) + ')' : '') + '</option>'; }).join('');
+  }
+  function pintarSueltos() {
+    var z = q('[data-pv=sueltos]'), su = S.datos.sueltos || []; if (!z) return;
+    z.innerHTML = !su.length ? '' : '<div class="epm-card" style="border-left:5px solid #c9a227"><b>🔗 Nombres de pagos que no son de ningún proveedor (' + su.length + ')</b>' +
+      '<div class="epm-meta">Si es uno de la lista (p. ej. «Coca» es «Coca-Cola FEMSA»), elígelo y se contará como el mismo. Si es nuevo, dale de alta con «＋ Nuevo».</div>' +
+      su.map(function (x, i) {
+        return '<div style="border-top:1px solid #eee;margin-top:8px;padding-top:8px"><b>' + esc(x.nombre) + '</b> <span class="epm-meta">· ' + x.n + ' pago' + (x.n === 1 ? '' : 's') + '/pedido' + (x.n === 1 ? '' : 's') + (x.total ? ' · ' + esc(mxn(x.total)) : '') + '</span>' +
+          '<div class="epm-acc"><select class="epm-in" data-su-sel="' + i + '" style="flex:1;min-width:180px">' + opcionesProv('') + '</select>' +
+          '<button class="epm-btn sec" type="button" data-su="' + i + '">Es este</button></div><div data-su-z="' + i + '"></div></div>'; }).join('') + '</div>';
   }
   function pagoTxt(h) {
     return h.pago ? '💵 Cuadra con el pago ' + esc(h.pago.id) + (h.pago.fecha ? ' (' + esc(h.pago.fecha) + ')' : '') + (h.pago.pagado ? '' : ' — pendiente de pagar') :
@@ -94,7 +108,7 @@ window.EP_PROV = (function () {
       return '<div class="epm-meta">' + esc(h.fecha) + ' · ' + esc(h.folio || '') + ' · ' + esc(mxn(h.total)) + ' · ' + esc(h.estado) + (h.estado !== 'Descartada' ? ' · ' + pagoTxt(h) : '') + '</div>'; }).join('') + '</details>' : '';
     return '<div class="epm-card"><div class="epm-top"><div><b>' + esc(p.nombre) + '</b>' +
       '<div class="epm-meta">' + (p.correo ? '✉️ ' + esc(p.correo) : '✉️ <i>sin correo para facturas</i>') + '<br>' + (tels ? '📞 ' + tels : '📞 <i>sin teléfono</i>') +
-      (p.rfc ? '<br>🪪 RFC ' + esc(p.rfc) : '') + (p.notas ? '<br>📝 ' + esc(p.notas) : '') + finfo + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +
+      (p.alias && p.alias.length ? '<br>🏷️ También: ' + esc(p.alias.join(', ')) : '') + (p.rfc ? '<br>🪪 RFC ' + esc(p.rfc) : '') + (p.notas ? '<br>📝 ' + esc(p.notas) : '') + finfo + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +
       '<span class="epm-chip' + (!p.correo || !p.tels.length ? ' falta' : '') + '">' + esc(p.tipo) + '</span></div>' +
       '<div class="epm-acc">' +
       (p.correo ? '<a class="epm-rap" title="Escribir correo" href="mailto:' + esc(p.correo) + '?subject=' + asunto + '" target="_blank">✉️</a>' : '') +
@@ -108,21 +122,36 @@ window.EP_PROV = (function () {
     var tipos = S.datos.tipos.map(function (t) { return '<option' + (t === (p.tipo || 'Otro') ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('');
     dest.innerHTML = '<div class="epm-card"><b>' + (p.id ? 'Editar proveedor' : 'Nuevo proveedor') + '</b>' +
       '<label class="epm-lab">Nombre del proveedor</label><input class="epm-in" data-f="nombre" value="' + esc(p.nombre || '') + '" placeholder="Ej. Distribuidora Bahía Kino">' +
+      '<label class="epm-lab">Otros nombres <span style="font-weight:400">(como lo apuntan en los pagos o como sale en sus facturas; separados por coma)</span></label>' +
+      '<input class="epm-in" data-f="alias" value="' + esc((p.alias || []).join(', ')) + '" placeholder="Ej. Marisco, Mariscos Kino, DISTRIBUIDORA BAHIA KINO SA DE CV">' +
       '<label class="epm-lab">Tipo</label><select class="epm-in" data-f="tipo">' + tipos + '</select>' +
       '<label class="epm-lab">RFC (opcional: liga sus facturas aunque cambien de nombre o correo)</label><input class="epm-in" data-f="rfc" value="' + esc(p.rfc || '') + '" placeholder="Ej. VAJE530928PW5" autocapitalize="characters">' +
       '<label class="epm-lab">Correo para facturas</label><input class="epm-in" type="email" data-f="correo" value="' + esc(p.correo || '') + '" placeholder="facturas@proveedor.com">' +
       '<label class="epm-lab">Teléfono / WhatsApp para facturas <span style="font-weight:400">(10 dígitos; varios separados por « · » o coma; pon «WhatsApp» junto al que lo tenga)</span></label>' +
       '<input class="epm-in" data-f="telefono" inputmode="tel" value="' + esc(p.telefono || '') + '" placeholder="Ej. Ventas 477 854 5000 (WhatsApp) · Oficina 477 641 5002">' +
       '<label class="epm-lab">Notas (opcional)</label><input class="epm-in" data-f="notas" value="' + esc(p.notas || '') + '" placeholder="Ej. pide cancelar folios de noviembre; ya factura bien 626/G03">' +
-      '<div class="epm-acc"><button class="epm-btn ok" type="button" data-f="ok">💾 Guardar</button><button class="epm-btn sec" type="button" data-f="x">Cancelar</button></div><div data-f="r"></div></div>';
+      '<div class="epm-acc"><button class="epm-btn ok" type="button" data-f="ok">💾 Guardar</button><button class="epm-btn sec" type="button" data-f="x">Cancelar</button></div><div data-f="r"></div>' +
+      (p.id && S.datos.lista.length > 1 ? '<details style="margin-top:12px"><summary class="epm-meta"><b>🔗 Unir con otro proveedor</b> (si está repetido con otro nombre)</summary>' +
+        '<div class="epm-meta" style="margin-top:6px">El otro se borra y sus nombres, RFC, correo, teléfono, pagos y facturas pasan a «' + esc(p.nombre) + '».</div>' +
+        '<div class="epm-acc"><select class="epm-in" data-f="unir" style="flex:1;min-width:180px">' + opcionesProv(p.id) + '</select><button class="epm-btn sec" type="button" data-f="unirok">Unir</button></div><div data-f="ur"></div></details>' : '') +
+      '</div>';
     var v = function (k) { return dest.querySelector('[data-f=' + k + ']'); };
     v('x').onclick = function () { dest.innerHTML = ''; };
     v('ok').onclick = function () {
-      var d = { id: p.id || '', nombre: v('nombre').value, tipo: v('tipo').value, correo: v('correo').value, telefono: v('telefono').value, notas: v('notas').value, rfc: v('rfc').value };
+      var d = { id: p.id || '', nombre: v('nombre').value, alias: v('alias').value, tipo: v('tipo').value, correo: v('correo').value, telefono: v('telefono').value, notas: v('notas').value, rfc: v('rfc').value };
       run('proveedorGuardar', [S.K, d, S.cajera()], function (res) {
         dest.innerHTML = '<div class="epm-msg ok">' + esc(res.mensaje) + '</div>';
         setTimeout(function () { dest.innerHTML = ''; }, 2500); cargar();
       }, v('r'), this);
+    };
+    if (v('unirok')) v('unirok').onclick = function () {
+      var otro = v('unir').value, o = S.datos.lista.filter(function (x) { return x.id === otro; })[0];
+      if (!o) return aviso(v('ur'), 'Elige el proveedor con el que unirlo.');
+      if (!confirm('¿Unir «' + o.nombre + '» con «' + p.nombre + '»? «' + o.nombre + '» desaparece de la lista y todo cuenta como «' + p.nombre + '».')) return;
+      run('proveedorUnir', [S.K, p.id, otro, S.cajera()], function (res) {
+        dest.innerHTML = '<div class="epm-msg ok">' + esc(res.mensaje) + '</div>';
+        setTimeout(function () { dest.innerHTML = ''; }, 3500); cargar();
+      }, v('ur'), this);
     };
     v('nombre').focus();
   }
@@ -130,6 +159,12 @@ window.EP_PROV = (function () {
     var b = ev.target.closest ? ev.target.closest('button') : null; if (!b || !S.cont.contains(b)) return;
     if (b.dataset.fpAv) { run('facturaProvAvisarProveedor', [S.K, b.dataset.fpAv], function (r) { aviso(q('[data-fp-z="' + b.dataset.fpAv + '"]'), 'Correo enviado a ' + r.para + '.', 'ok'); }, q('[data-fp-z="' + b.dataset.fpAv + '"]'), b); return; }
     if (b.dataset.fpOk) { run('facturaProvDescartar', [S.K, b.dataset.fpOk], function () { cargarErrores(); }, q('[data-fp-z="' + b.dataset.fpOk + '"]'), b); return; }
+    if (b.dataset.su !== undefined) {
+      var x = S.datos.sueltos[Number(b.dataset.su)], idp = q('[data-su-sel="' + b.dataset.su + '"]').value, zs = q('[data-su-z="' + b.dataset.su + '"]');
+      if (!idp) return aviso(zs, 'Elige a qué proveedor corresponde.');
+      run('proveedorAgregarNombre', [S.K, idp, x.nombre, S.cajera()], function (res) { aviso(zs, res.mensaje, 'ok'); setTimeout(cargar, 1500); }, zs, b);
+      return;
+    }
     if (b.dataset.pv === 'nuevo') { if (S.datos) form(null, q('[data-pv=form]')); return; }
     if (b.dataset.pvEd !== undefined) { var z = q('[data-pv-zona="' + b.dataset.pvEd + '"]'); if (z.innerHTML) { z.innerHTML = ''; return; } form(S.datos.lista[Number(b.dataset.pvEd)], z); return; }
     if (b.dataset.pvDel !== undefined) {

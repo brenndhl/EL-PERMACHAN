@@ -6,9 +6,12 @@
  ****************************************************************/
 
 const HOJA_PROV_ = 'Proveedores';
-const COL_PROV = ['ID', 'Nombre', 'Tipo', 'Correo facturas', 'Teléfono', 'Notas', 'Actualizado el', 'Actualizado por', 'RFC'];
+const COL_PROV = ['ID', 'Nombre', 'Tipo', 'Correo facturas', 'Teléfono', 'Notas', 'Actualizado el', 'Actualizado por', 'RFC', 'Otros nombres'];
 const RFC_RE_ = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 const TIPOS_PROV_ = ['Gas', 'Pollo', 'Marisco', 'Mercancía', 'Internet', 'Otro'];
+// Palabras con las que la cajera suele apuntar los pagos de cada tipo (si solo hay un proveedor de ese tipo, es él).
+const PALABRAS_TIPO_ = { 'Gas': ['GAS'], 'Pollo': ['POLLO', 'POLLOS'], 'Marisco': ['MARISCO', 'MARISCOS', 'PESCADO'],
+  'Mercancía': ['MERCANCIA', 'ABARROTES'], 'Internet': ['INTERNET', 'WIFI', 'WI FI', 'FIBRA', 'FIBRA OPTICA'] };
 
 // Datos que ya teníamos (dic 2026). Los que faltan quedan apuntados para completarlos.
 const PROV_INICIALES_ = [
@@ -54,7 +57,73 @@ function filaProv_(r) {
   const wa = nums.filter(n => n.wa)[0] || nums[0];
   return { id: String(r['ID']), nombre: String(r['Nombre'] || ''), tipo: String(r['Tipo'] || 'Otro'), correo: String(r['Correo facturas'] || ''),
     telefono: String(r['Teléfono'] || ''), notas: String(r['Notas'] || ''), actualizado: fmtFecha_(r['Actualizado el'], true), por: String(r['Actualizado por'] || ''),
-    whatsapp: wa ? '52' + wa.num : '', tels: nums.map(n => ({ num: n.num, texto: n.texto })), rfc: String(r['RFC'] || '').trim().toUpperCase() };
+    whatsapp: wa ? '52' + wa.num : '', tels: nums.map(n => ({ num: n.num, texto: n.texto })), rfc: String(r['RFC'] || '').trim().toUpperCase(), alias: aliasProv_(r['Otros nombres']) };
+}
+
+/** «Otros nombres»: nombres con los que también se le conoce (separados por coma, punto y coma o «·»). */
+function aliasProv_(txt) {
+  const out = [], vistos = {};
+  String(txt || '').split(/[,;·•\n]+/).map(s => s.replace(/\s+/g, ' ').trim()).forEach(a => {
+    const k = claveNombre_(a); if (k && !vistos[k]) { vistos[k] = 1; out.push(a.slice(0, 80)); }
+  });
+  return out;
+}
+
+/** Proveedor de la lista que corresponde a un nombre escrito a mano (pago, pedido, factura):
+ *  1) nombre u «otros nombres» iguales (sin mayúsculas ni acentos);
+ *  2) el nombre es el tipo («Gas», «Wifi», «Marisco»…) y solo hay un proveedor de ese tipo;
+ *  3) un nombre contiene al otro (más de 4 letras). */
+function provPorNombre_(lista, nombre) {
+  const limpio = String(nombre || '').replace(/^Proveedor nuevo:\s*/i, '');
+  const k = claveNombre_(limpio);
+  if (!k) return null;
+  const claves = p => [p.nombre].concat(p.alias || []).map(claveNombre_).filter(String);
+  const igual = lista.filter(p => claves(p).indexOf(k) >= 0)[0];
+  if (igual) return igual;
+  const pal = ' ' + normTxt_(limpio) + ' ';
+  for (const t in PALABRAS_TIPO_) {
+    if (!PALABRAS_TIPO_[t].some(w => pal.indexOf(' ' + w + ' ') >= 0)) continue;
+    const delTipo = lista.filter(p => p.tipo === t);
+    if (delTipo.length === 1) return delTipo[0];
+  }
+  if (k.length <= 4) return null;
+  return lista.filter(p => claves(p).some(c => c.length > 4 && (c.indexOf(k) >= 0 || k.indexOf(c) >= 0)))[0] || null;
+}
+
+/** Pone en «Pagos proveedores» y «Pedidos» el nombre de la lista de proveedores
+ *  (así «Marisco», «Mariscos Bahía» y «DISTRIBUIDORA BAHIA KINO» cuentan como uno solo). Devuelve cuántos cambió. */
+function unificarNombresProv_(lista) {
+  lista = lista || proveedoresBase_();
+  if (!lista.length) return 0;
+  let n = 0;
+  [hojaPagoProv_(), hojaPedidos_()].forEach(sh => {
+    if (sh.getLastRow() < 2) return;
+    const cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], c = cab.indexOf('Proveedor');
+    if (c < 0) return;
+    const rg = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1), v = rg.getValues();
+    let cambio = false;
+    v.forEach(f => {
+      const actual = String(f[0] || '').trim(); if (!actual) return;
+      const p = provPorNombre_(lista, actual);
+      if (p && p.nombre !== actual) { f[0] = p.nombre; cambio = true; n++; }
+    });
+    if (cambio) rg.setValues(v);
+  });
+  return n;
+}
+
+/** Nombres de pagos y pedidos que no son de ningún proveedor de la lista (para unirlos a mano). */
+function nombresSueltosProv_(lista) {
+  const m = {};
+  const ver = (nombre, imp) => {
+    const n = String(nombre || '').trim(), k = claveNombre_(n);
+    if (!k || provPorNombre_(lista, n)) return;
+    const x = m[k] || (m[k] = { nombre: n, n: 0, total: 0 });
+    x.n++; x.total = Math.round((x.total + (imp || 0)) * 100) / 100;
+  };
+  leerTabla_(hojaPagoProv_()).forEach(r => { if (r['ID']) ver(r['Proveedor'], num_(r['Importe'])); });
+  leerTabla_(hojaPedidos_()).forEach(r => { if (r['ID']) ver(r['Proveedor'], 0); });
+  return Object.keys(m).map(k => m[k]).sort((a, b) => b.n - a.n);
 }
 
 /** Proveedores tal cual están en la hoja (sin facturas). */
@@ -64,6 +133,7 @@ function proveedoresBase_() {
 
 function proveedoresLista_() {
   const lista = proveedoresBase_();
+  try { unificarNombresProv_(lista); } catch (e) { Logger.log('No se pudieron unificar nombres: ' + e); }
   let fp = {};
   try { fp = facturasProvResumen_(lista); } catch (e) { Logger.log(e); }
   return lista
@@ -71,12 +141,12 @@ function proveedoresLista_() {
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
-/** Nombre tal como está en la lista de proveedores (si coincide sin mayúsculas/acentos); si no, el escrito. */
+/** Nombre tal como está en la lista de proveedores (por nombre, otros nombres o tipo, ver provPorNombre_); si no, el escrito. */
 function nombreProveedor_(nombre) {
   const k = claveNombre_(nombre);
   if (!k) return String(nombre || '').trim();
   try {
-    const p = proveedoresBase_().filter(x => claveNombre_(x.nombre) === k)[0];
+    const p = provPorNombre_(proveedoresBase_(), nombre);
     if (p) return p.nombre;
   } catch (e) { Logger.log(e); }
   return String(nombre || '').trim();
@@ -85,7 +155,10 @@ function nombreProveedor_(nombre) {
 /** Lista para la pantalla (Caja y Administración). */
 function proveedoresDatos(k) {
   if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
-  return { ok: true, duena: esDuena_(k), tipos: TIPOS_PROV_, lista: proveedoresLista_() };
+  const lista = proveedoresLista_();
+  let sueltos = [];
+  try { sueltos = nombresSueltosProv_(lista); } catch (e) { Logger.log(e); }
+  return { ok: true, duena: esDuena_(k), tipos: TIPOS_PROV_, lista: lista, sueltos: sueltos };
 }
 
 /** Alta o edición. p = {id?, nombre, tipo, correo, telefono, notas} */
@@ -105,19 +178,27 @@ function proveedorGuardar(k, p, cajera) {
   const notas = String(p.notas || '').trim().slice(0, 500);
   const rfc = String(p.rfc || '').replace(/[\s-]/g, '').toUpperCase();
   if (rfc && !RFC_RE_.test(rfc)) return { ok: false, error: 'El RFC no es válido (12 o 13 caracteres, p. ej. VAJE530928PW5).' };
+  const alias = aliasProv_(p.alias).filter(a => claveNombre_(a) !== claveNombre_(nombre));
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const sh = hojaProveedores_(), v = sh.getDataRange().getValues();
-    const iN = COL_PROV.indexOf('Nombre'), clave = claveNombre_(nombre);
+    const iN = COL_PROV.indexOf('Nombre'), iA = COL_PROV.indexOf('Otros nombres'), clave = claveNombre_(nombre);
     for (let i = 1; i < v.length; i++) {
-      if (String(v[i][0]) !== String(p.id || '') && v[i][0] && claveNombre_(v[i][iN]) === clave)
+      if (String(v[i][0]) === String(p.id || '') || !v[i][0]) continue;
+      if (claveNombre_(v[i][iN]) === clave)
         return { ok: false, error: 'Ya existe el proveedor «' + v[i][iN] + '». Edítalo en vez de crear otro.' };
+      const suyas = [claveNombre_(v[i][iN])].concat(aliasProv_(iA >= 0 ? v[i][iA] : '').map(claveNombre_));
+      const choca = alias.filter(a => suyas.indexOf(claveNombre_(a)) >= 0)[0] || (suyas.indexOf(clave) >= 0 ? nombre : '');
+      if (choca) return { ok: false, error: '«' + choca + '» ya es otro nombre de «' + v[i][iN] + '». Si son el mismo proveedor, usa «Unir con otro proveedor».' };
     }
-    const datos = { 'Nombre': nombre, 'Tipo': tipo, 'Correo facturas': correo, 'Teléfono': tel, 'Notas': notas, 'Actualizado el': new Date(), 'Actualizado por': quien, 'RFC': rfc };
+    const datos = { 'Nombre': nombre, 'Tipo': tipo, 'Correo facturas': correo, 'Teléfono': tel, 'Notas': notas, 'Actualizado el': new Date(), 'Actualizado por': quien, 'RFC': rfc, 'Otros nombres': alias.join(', ') };
     if (p.id) {
       for (let i = 1; i < v.length; i++) if (String(v[i][0]) === String(p.id)) {
+        const antes = String(v[i][iN] || '');
+        if (antes && claveNombre_(antes) !== clave && !alias.some(a => claveNombre_(a) === claveNombre_(antes))) { alias.push(antes); datos['Otros nombres'] = alias.join(', '); }
         actualizarFila_(sh, COL_PROV, i + 1, datos);
         actividad_(quien, 'Proveedor editado', p.id + ' · ' + nombre);
+        try { unificarNombresProv_(); } catch (e) { Logger.log(e); }
         return { ok: true, id: String(p.id), mensaje: 'Proveedor guardado.' };
       }
       return { ok: false, error: 'No encuentro ese proveedor (¿lo borraron?). Recarga la lista.' };
@@ -125,6 +206,7 @@ function proveedorGuardar(k, p, cajera) {
     datos['ID'] = sigId_('SIG_PROV', 'PR-');
     agregarFila_(sh, COL_PROV, datos);
     actividad_(quien, 'Proveedor nuevo', datos['ID'] + ' · ' + nombre);
+    try { unificarNombresProv_(); } catch (e) { Logger.log(e); }
     return { ok: true, id: datos['ID'], mensaje: 'Proveedor dado de alta.' };
   } finally { lock.releaseLock(); }
 }
@@ -141,5 +223,60 @@ function proveedorBorrar(k, id) {
       return { ok: true, mensaje: 'Proveedor borrado. Sus pagos y pedidos se conservan.' };
     }
     return { ok: false, error: 'No encuentro ese proveedor.' };
+  } finally { lock.releaseLock(); }
+}
+
+/** Un nombre suelto de los pagos/pedidos (p. ej. «Coca») pasa a ser otro nombre de un proveedor de la lista. */
+function proveedorAgregarNombre(k, id, nombre, cajera) {
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  const quien = quienCaja_(k, cajera);
+  if (!quien) return { ok: false, cajera: false, error: 'Escribe tu código de cajera.' };
+  nombre = String(nombre || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!claveNombre_(nombre)) return { ok: false, error: 'Falta el nombre.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const sh = hojaProveedores_(), v = sh.getDataRange().getValues(), iN = COL_PROV.indexOf('Nombre'), iA = COL_PROV.indexOf('Otros nombres');
+    for (let i = 1; i < v.length; i++) if (String(v[i][0]) === String(id)) {
+      const alias = aliasProv_(v[i][iA]);
+      if (claveNombre_(v[i][iN]) !== claveNombre_(nombre) && !alias.some(a => claveNombre_(a) === claveNombre_(nombre))) alias.push(nombre);
+      actualizarFila_(sh, COL_PROV, i + 1, { 'Otros nombres': alias.join(', '), 'Actualizado el': new Date(), 'Actualizado por': quien });
+      actividad_(quien, 'Proveedor: otro nombre', id + ' · ' + v[i][iN] + ' ← ' + nombre);
+      const n = unificarNombresProv_();
+      return { ok: true, mensaje: '«' + nombre + '» ahora cuenta como «' + v[i][iN] + '»' + (n ? ' (' + n + ' pago' + (n === 1 ? '' : 's') + '/pedido' + (n === 1 ? '' : 's') + ' actualizados).' : '.') };
+    }
+    return { ok: false, error: 'No encuentro ese proveedor. Recarga la lista.' };
+  } finally { lock.releaseLock(); }
+}
+
+/** Une dos proveedores que son el mismo: «idSeVa» se borra (va a la Papelera) y sus nombres, RFC, correo y teléfono
+ *  pasan a «idQueda». Pagos, pedidos y facturas quedan con el nombre de «idQueda». */
+function proveedorUnir(k, idQueda, idSeVa, cajera) {
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  const quien = quienCaja_(k, cajera);
+  if (!quien) return { ok: false, cajera: false, error: 'Escribe tu código de cajera.' };
+  if (!idQueda || !idSeVa || String(idQueda) === String(idSeVa)) return { ok: false, error: 'Elige el otro proveedor.' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const sh = hojaProveedores_(), v = sh.getDataRange().getValues(), cab = v[0];
+    let iQ = -1, iV = -1;
+    for (let i = 1; i < v.length; i++) { if (String(v[i][0]) === String(idQueda)) iQ = i; if (String(v[i][0]) === String(idSeVa)) iV = i; }
+    if (iQ < 0 || iV < 0) return { ok: false, error: 'No encuentro uno de los dos proveedores. Recarga la lista.' };
+    const q = objeto_(cab, v[iQ]), x = objeto_(cab, v[iV]);
+    const rq = String(q['RFC'] || '').trim().toUpperCase(), rx = String(x['RFC'] || '').trim().toUpperCase();
+    if (rq && rx && rq !== rx) return { ok: false, error: 'Tienen RFC distinto (' + rq + ' y ' + rx + '): son dos empresas, no se pueden unir.' };
+    const alias = aliasProv_([q['Otros nombres'], x['Nombre'], x['Otros nombres']].join(', ')).filter(a => claveNombre_(a) !== claveNombre_(q['Nombre']));
+    const tels = [q['Teléfono'], x['Teléfono']].map(t => String(t || '').trim()).filter(String);
+    const notas = [q['Notas'], x['Notas']].map(t => String(t || '').trim()).filter(String);
+    const cambios = { 'Otros nombres': alias.join(', '), 'RFC': rq || rx, 'Correo facturas': String(q['Correo facturas'] || '') || String(x['Correo facturas'] || ''),
+      'Teléfono': tels.filter((t, j) => tels.indexOf(t) === j).join(' · ').slice(0, 200), 'Notas': notas.filter((t, j) => notas.indexOf(t) === j).join(' · ').slice(0, 500),
+      'Tipo': String(q['Tipo'] || 'Otro') === 'Otro' && x['Tipo'] ? x['Tipo'] : q['Tipo'], 'Actualizado el': new Date(), 'Actualizado por': quien };
+    actualizarFila_(sh, COL_PROV, iQ + 1, cambios);
+    const datos = {}; cab.forEach((h, j) => { const c = v[iV][j]; datos[h] = c instanceof Date ? { fecha: c.toISOString() } : c; });
+    agregarFila_(hojaPapelera_(), COL_PAPELERA, { 'Borrado el': new Date(), 'Qué': 'Proveedor', 'ID': String(idSeVa), 'Resumen': x['Nombre'] + ' (unido con ' + q['Nombre'] + ')',
+      'Borrado por': quien, 'Motivo': 'Unido con ' + idQueda, 'Hoja': sh.getName(), 'Datos': JSON.stringify(datos) });
+    sh.deleteRow(iV + 1);
+    actividad_(quien, 'Proveedores unidos', idSeVa + ' · ' + x['Nombre'] + ' → ' + idQueda + ' · ' + q['Nombre']);
+    try { unificarNombresProv_(); } catch (e) { Logger.log(e); }
+    return { ok: true, mensaje: '«' + x['Nombre'] + '» unido con «' + q['Nombre'] + '». Sus pagos y facturas ya cuentan juntos.' };
   } finally { lock.releaseLock(); }
 }

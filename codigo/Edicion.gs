@@ -50,7 +50,8 @@ const TIPOS_EDIT_ = {
   proveedor: {
     nombre: 'Proveedor', hoja: () => hojaProveedores_(),
     campos: [['nombre', 'Nombre', 'texto', 'Nombre'], ['tipo', 'Tipo', 'sel', 'Tipo', ['Gas', 'Pollo', 'Marisco', 'Mercancía', 'Internet', 'Otro']], ['correo', 'Correo para facturas', 'email', 'Correo facturas'],
-      ['telefono', 'Teléfono / WhatsApp', 'tel', 'Teléfono'], ['notas', 'Notas', 'largo', 'Notas']],
+      ['telefono', 'Teléfono / WhatsApp', 'tel', 'Teléfono'], ['notas', 'Notas', 'largo', 'Notas'],
+      ['alias', 'Otros nombres (separados por coma)', 'texto', 'Otros nombres']],
     cajaPuede: () => true,
     resumen: r => r['Nombre'] + (r['Tipo'] ? ' · ' + r['Tipo'] : '')
   },
