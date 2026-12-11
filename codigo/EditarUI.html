@@ -30,7 +30,7 @@ window.EP_EDIT = (function () {
     var input;
     if (c.tipo === 'prov' && c.opciones) {
       var esta = c.opciones.indexOf(String(v)) >= 0, otro = v && !esta;
-      input = '<select class="epm-in" data-provsel="' + c.k + '"><option value="">— Elige el proveedor —</option>' + c.opciones.map(function (o) { return '<option' + (o === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') +
+      input = '<select class="epm-in" data-provsel="' + c.k + '"><option value="">— Elige el proveedor —</option>' + c.opciones.map(function (o, i) { return '<option value="' + esc(o) + '"' + (o === String(v) ? ' selected' : '') + '>' + esc((c.etiquetas && c.etiquetas[i]) || o) + '</option>'; }).join('') +
         '<option value="__otro"' + (otro ? ' selected' : '') + '>Otro (escribir cuál)…</option></select>' +
         '<input class="epm-in" type="text" data-k="' + c.k + '" value="' + esc(v) + '" placeholder="¿Cuál? Escribe el nombre del proveedor" style="margin-top:6px' + (otro ? '' : ';display:none') + '">';
     }

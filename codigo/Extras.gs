@@ -399,10 +399,13 @@ function cajaDatos(k) {
     hoyMx: hoyMx_(), transfPorDia: transf, provLista: provListaMenu_(), proveedores: Object.keys(proveedores).sort((a, b) => a.localeCompare(b, 'es')).map(p => [p, proveedores[p]]) };
 }
 
-/** Proveedores de la pestaña Proveedores para el menú desplegable de pagos: [[nombre, correo], …] */
+/** «Nombre [TIPO]» para distinguir en los menús (sin corchetes si el tipo es «Otro»). */
+function etiquetaProv_(nombre, tipo) { return tipo && tipo !== 'Otro' ? nombre + ' [' + String(tipo).toUpperCase() + ']' : nombre; }
+
+/** Proveedores de la pestaña Proveedores para el menú desplegable de pagos: [[nombre, correo, etiqueta], …] */
 function provListaMenu_() {
   try { unirProveedoresConocidos_(); } catch (e) { Logger.log(e); }
-  try { return proveedoresBase_().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(p => [p.nombre, p.correo]); }
+  try { return proveedoresBase_().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(p => [p.nombre, p.correo, etiquetaProv_(p.nombre, p.tipo)]); }
   catch (e) { Logger.log(e); return []; }
 }
 
