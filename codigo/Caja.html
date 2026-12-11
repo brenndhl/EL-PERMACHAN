@@ -194,7 +194,7 @@
     llamar('cajaDatos', [K], function (r) {
       D = r;
       var selAntes = $('p-provsel').value;
-      $('p-provsel').innerHTML = '<option value="">— Elige el proveedor —</option>' + (r.provLista || []).map(function (p) { return '<option value="' + esc(p[0]) + '">' + esc(p[0]) + '</option>'; }).join('') +
+      $('p-provsel').innerHTML = '<option value="">— Elige el proveedor —</option>' + (r.provLista || []).map(function (p) { return '<option value="' + esc(p[0]) + '">' + esc(p[2] || p[0]) + '</option>'; }).join('') +
         '<option value="__otro">Otro (escribir cuál)…</option>';
       $('p-provsel').value = selAntes; if ($('p-provsel').value !== selAntes) $('p-provsel').value = '';
       $('dl-prov').innerHTML = r.proveedores.map(function (p) { return '<option value="' + esc(p[0]) + '">'; }).join('');

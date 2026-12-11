@@ -72,7 +72,7 @@ window.EP_PROV = (function () {
   }
   function opcionesProv(salvo) {
     return '<option value="">— Elige el proveedor —</option>' + S.datos.lista.filter(function (p) { return p.id !== salvo; }).map(function (p) {
-      return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.tipo && p.tipo !== 'Otro' ? ' (' + esc(p.tipo) + ')' : '') + '</option>'; }).join('');
+      return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + (p.tipo && p.tipo !== 'Otro' ? ' [' + esc(p.tipo.toUpperCase()) + ']' : '') + '</option>'; }).join('');
   }
   function pintarSueltos() {
     var z = q('[data-pv=sueltos]'), su = S.datos.sueltos || []; if (!z) return;
@@ -95,7 +95,7 @@ window.EP_PROV = (function () {
         var l = r.lista.filter(function (x) { return x.estado === e; }); if (!l.length) return '';
         return '<div style="margin-top:12px"><b style="color:' + EST_INF[e][2] + '">' + EST_INF[e][0] + ' ' + EST_INF[e][1] + ' (' + l.length + ')</b>' + l.map(function (x) {
           var pid = 'Hola, somos el Restaurante El Permachan. ¿Nos pueden mandar la factura (PDF y XML) de ' + r.mes.slice(5) + '/' + r.mes.slice(0, 4) + ' a elpermachan@gmail.com? Régimen 626 RESICO, uso G03. Gracias.';
-          return '<div style="border-top:1px solid #eee;margin-top:6px;padding-top:6px"><b>' + esc(x.nombre) + '</b> <span class="epm-meta">· ' + esc(x.tipo) + '</span><div class="epm-meta">' +
+          return '<div style="border-top:1px solid #eee;margin-top:6px;padding-top:6px"><b>' + esc(x.nombre) + (x.tipo && x.tipo !== 'Otro' ? ' [' + esc(x.tipo.toUpperCase()) + ']' : '') + '</b><div class="epm-meta">' +
             (x.nPagos || x.nPend ? '💵 Pagado ' + esc(mxn(x.pagado)) + ' (' + x.nPagos + ')' + (x.nPend ? ' · pendiente ' + esc(mxn(x.pendiente)) + ' (' + x.nPend + ')' : '') : '💵 Sin pagos') +
             (x.nFact || x.nErr ? '<br>🧾 Facturado ' + esc(mxn(x.facturado)) + ' (' + x.nFact + (x.nErr ? ' + ' + x.nErr + ' con errores' : '') + ')<br><span style="font-size:12px">' + x.folios.map(esc).join('<br>') + '</span>' : '<br>🧾 Sin facturas') +
             '</div>' + (e === 'falta' ? '<div class="epm-acc">' +
@@ -148,7 +148,7 @@ window.EP_PROV = (function () {
     }
     var hist = f && f.hist.length ? '<details style="margin-top:6px"><summary class="epm-meta">Historial de facturas (' + f.n + ')</summary>' + f.hist.map(function (h) {
       return '<div class="epm-meta">' + esc(h.fecha) + ' · ' + esc(h.folio || '') + ' · ' + esc(mxn(h.total)) + ' · ' + esc(h.estado) + (h.estado !== 'Descartada' ? ' · ' + pagoTxt(h) : '') + '</div>'; }).join('') + '</details>' : '';
-    return '<div class="epm-card"><div class="epm-top"><div><b>' + esc(p.nombre) + '</b>' +
+    return '<div class="epm-card"><div class="epm-top"><div><b>' + esc(p.nombre) + (p.tipo && p.tipo !== 'Otro' ? ' [' + esc(p.tipo.toUpperCase()) + ']' : '') + '</b>' +
       '<div class="epm-meta">' + (p.correo ? '✉️ ' + esc(p.correo) : '✉️ <i>sin correo para facturas</i>') + '<br>' + (tels ? '📞 ' + tels : '📞 <i>sin teléfono</i>') +
       (p.alias && p.alias.length ? '<br>🏷️ También: ' + esc(p.alias.join(', ')) : '') + (p.rfc ? '<br>🪪 RFC ' + esc(p.rfc) : '') + (p.notas ? '<br>📝 ' + esc(p.notas) : '') + finfo + '<br><span style="font-size:12px">Actualizado ' + esc(p.actualizado) + (p.por ? ' · ' + esc(p.por) : '') + '</span></div></div>' +
       '<span class="epm-chip' + (!p.correo || !p.tels.length ? ' falta' : '') + '">' + esc(p.tipo) + '</span></div>' +

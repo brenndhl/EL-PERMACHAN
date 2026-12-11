@@ -996,7 +996,7 @@
   function provs() { return (CAJA && CAJA.proveedores || []).map(function (x) { return '<option value="' + esc(x[0]) + '">'; }).join(''); }
   $('nv-pago').onclick = function () {
     $('nv-form').innerHTML = '<div class="card form"><b>Nuevo pago a proveedor</b><label>Proveedor</label><select id="np-provsel"><option value="">— Elige el proveedor —</option>' +
-      (CAJA && CAJA.provLista || []).map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[0]) + '</option>'; }).join('') + '<option value="__otro">Otro (escribir cuál)…</option></select>' +
+      (CAJA && CAJA.provLista || []).map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[2] || x[0]) + '</option>'; }).join('') + '<option value="__otro">Otro (escribir cuál)…</option></select>' +
       '<input id="np-prov" list="dl-np" placeholder="¿Cuál? Escribe el nombre del proveedor" style="display:none;margin-top:6px"><datalist id="dl-np">' + provs() + '</datalist>' +
       '<label>Correo del proveedor</label><input id="np-correo" type="email"><div class="dos"><div><label>Importe ($)</label><input id="np-imp" inputmode="decimal"></div>' +
       '<div><label>Pagar antes del</label><input id="np-lim" type="date"></div></div><label>Concepto</label><input id="np-con"><label>Estado</label><select id="np-est"><option value="Pendiente">Pendiente de pagar</option><option value="Pagado">Ya está pagado</option></select><label>Tipo</label><select id="np-tipo"><option>Proveedor</option><option>Compra de pedido</option></select><label>Factura o nota (opcional)</label><input id="np-adj" type="file" accept="image/*,application/pdf">' +

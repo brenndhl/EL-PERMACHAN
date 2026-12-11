@@ -118,7 +118,7 @@ function registroVer(k, tipo, id, cajera) {
   const p = permisoRegistro_(k, t, f.d, cajera);
   if (p.sinCajera) return { ok: false, cajera: false, error: 'Escribe tu código de cajera.' };
   if (!p.quien) return { ok: false, error: 'Este enlace no es válido.' };
-  const campos = t.campos.concat(p.duena && t.duena ? t.duena : []).map(c => ({ k: c[0], label: c[1], tipo: c[2], valor: valorCampo_(c[2], f.d[c[3]]), opciones: c[2] === 'prov' ? provListaMenu_().map(x => x[0]) : (c[4] || null) }));
+  const campos = t.campos.concat(p.duena && t.duena ? t.duena : []).map(c => ({ k: c[0], label: c[1], tipo: c[2], valor: valorCampo_(c[2], f.d[c[3]]), opciones: c[2] === 'prov' ? provListaMenu_().map(x => x[0]) : (c[4] || null), etiquetas: c[2] === 'prov' ? provListaMenu_().map(x => x[2]) : null }));
   return { ok: true, tipo: tipo, id: String(id), titulo: t.nombre, resumen: t.resumen(f.d), campos: campos, editar: !!p.editar && campos.length > 0, borrar: !!p.borrar, porQue: p.porQue || '' };
 }
 
