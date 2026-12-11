@@ -34,6 +34,7 @@ function ordenarEtiquetasCorreo() {
   const pr = PropertiesService.getScriptProperties();
   if (pr.getProperty('ETQ_MIGRADAS') !== 'SI') migrarEtiquetasCorreo();
   let n = 0;
+  quitarCruces_();
   REGLAS_ETQ_.forEach(r => {
     const etq = etiqueta_(r[0]);
     for (let vuelta = 0; vuelta < 5; vuelta++) {   // como mucho 500 por etiqueta y hora
@@ -52,7 +53,7 @@ function migrarEtiquetasCorreo() {
 
   // Facturas de proveedores que la app sí apuntó en su hoja (por el ID del mensaje).
   const msgProv = {};
-  leerTabla_(hojaFactProv_()).forEach(r => { if (r['Mensaje ID']) msgProv[String(r['Mensaje ID'])] = true; });
+  leerTabla_(hojaFactProv_()).forEach(r => { if (r['Mensaje ID'] && String(r['Estado']) !== 'No es de proveedor') msgProv[String(r['Mensaje ID'])] = true; });
 
   pasarEtiqueta_(ETQ_VIEJAS_.transf, () => 'Transferencias_Clientes', res);
   pasarEtiqueta_(ETQ_VIEJAS_.importadas, h => /nueva solicitud de factura/i.test(h.getFirstMessageSubject()) ? 'Solicitud_Factura' : 'Fact_Clientes', res);
@@ -98,4 +99,13 @@ function anotarHiloSinFactProv_(id) {
   if (l.indexOf(id) >= 0) return;
   l.push(id);
   PropertiesService.getScriptProperties().setProperty('HILOS_SIN_FACTPROV', JSON.stringify(l.slice(-300)));
+}
+
+/** Un correo no puede ser de cliente y de proveedor a la vez: las solicitudes no son facturas, y lo que manda la app
+ *  a un cliente (o lo de la contadora) no es de proveedor. */
+function quitarCruces_() {
+  [['Solicitud_Factura', 'Fact_Clientes'], ['Fact_Clientes', 'Fact_Proveedores']].forEach(p => {
+    const hilos = GmailApp.search('label:"' + p[0] + '" label:"' + p[1] + '"', 0, 100);
+    if (hilos.length) etiqueta_(p[1]).removeFromThreads(hilos);
+  });
 }

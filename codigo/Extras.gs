@@ -1092,7 +1092,7 @@ function importarCorreosContadora() {
   let guardados = 0, correos = 0;
   try {
     const etiqueta = GmailApp.getUserLabelByName(ETIQUETA_IMPORTADO_) || GmailApp.createLabel(ETIQUETA_IMPORTADO_);
-    const q = '(' + remitentesContadora_().map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
+    const q = '(' + remitentesContadora_().map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} -subject:"Nueva solicitud de factura" newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
     const props = PropertiesService.getScriptProperties();
     const hechos = JSON.parse(props.getProperty('MSG_IMPORTADOS') || '[]');
     const carpeta = carpetaSubida_();
