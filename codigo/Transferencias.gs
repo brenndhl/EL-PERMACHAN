@@ -214,15 +214,20 @@ function correoSantanderValido_(m, remitentes) {
 }
 
 /** Activador cada MIN_TRANSF_ min: lee los correos de Santander y confirma (o añade) las transferencias. */
-function confirmarTransferenciasSantander() {
+function confirmarTransferenciasSantander(diag) {
+  const log = x => { if (Array.isArray(diag)) diag.push(x); };
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
-    const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) newer_than:14d', 0, 30);
+    // Ya no se excluyen los hilos con la etiqueta Transferencias_Clientes: el aviso de $190 del 10/12 la tenía puesta
+    // sin haberse leído nunca y quedaba fuera para siempre. Lo que evita repetir es la clave de rastreo.
     const pr = PropertiesService.getScriptProperties();
-    if (pr.getProperty('DIAG_PAGOS_SANTANDER') !== '20261214b') {   // una vez tras publicar: correo con lo que se leyó
-      pr.setProperty('DIAG_PAGOS_SANTANDER', '20261214b');
-      try { diagnosticoPagosSantander(); } catch (e) { Logger.log('Diagnóstico: ' + e); }
+    if (!Array.isArray(diag) && pr.getProperty('DIAG_DEPOSITOS') !== '20261214') {   // una vez tras publicar
+      pr.setProperty('DIAG_DEPOSITOS', '20261214');
+      lock.releaseLock();
+      try { diagnosticoDepositosSantander(); } catch (e) { Logger.log('Diagnóstico depósitos: ' + e); }
+      return;
     }
     try { validarPagosSantander_(remitentesReenvioSantander_()); } catch (e) { Logger.log('Pagos Santander: ' + e); }
     if (!hilos.length) return;   // lo normal: nada nuevo, sale enseguida (corre cada 5 min)
@@ -230,13 +235,17 @@ function confirmarTransferenciasSantander() {
     const remitentes = remitentesReenvioSantander_();
     hilos.forEach(h => {
       let leido = false;   // si nadie de confianza lo mandó, no se etiqueta: se vuelve a mirar al añadir su correo en Config
+      const yaEtiquetado = h.getLabels().some(l => l.getName() === ETQ_TRANSF_);
       h.getMessages().forEach(m => {
-        if (!correoSantanderValido_(m, remitentes)) return;
+        if (!correoSantanderValido_(m, remitentes)) { log(m.getDate() + ' · ' + m.getFrom() + ' → remitente no es de confianza'); return; }
         leido = true;
-        const d = datosCorreoSantander_(m.getPlainBody(), m.getDate());
-        if (!(d.monto > 0)) return;
+        let d = datosCorreoSantander_(m.getPlainBody(), m.getDate());
+        if (!(d.monto > 0)) d = datosCorreoSantander_(m.getBody(), m.getDate());
+        log(m.getDate() + ' · monto ' + d.monto + ' · ' + d.fecha + ' · ' + d.nombre + ' · clave ' + d.clave);
+        if (!(d.monto > 0)) { log('   → sin monto'); return; }
+        if (!d.clave && yaEtiquetado) { log('   → sin clave de rastreo y ya leído antes'); return; }
         const filas = leerTabla_(sh);
-        if (d.clave && filas.some(r => String(r['Clave de rastreo']) === d.clave)) return;     // ya leído
+        if (d.clave && filas.some(r => String(r['Clave de rastreo']) === d.clave)) { log('   → ya estaba (misma clave de rastreo)'); return; }
         let i = -1;
         for (let j = 0; j < filas.length; j++) {
           const r = filas[j];
@@ -247,11 +256,13 @@ function confirmarTransferenciasSantander() {
         if (i >= 0) {
           actualizarFila_(sh, COL_TRANSF, i + 2, { 'Confirmada': 'SI', 'Fecha confirmación': ahora, 'Clave de rastreo': d.clave });
           actividad_('Banco', 'Transferencia confirmada', filas[i]['ID'] + ' · $' + d.monto.toFixed(2));
+          log('   → confirma ' + filas[i]['ID']);
         } else {
           const id = sigId_('SIG_TRANSF', 'T-');
           agregarFila_(sh, COL_TRANSF, { 'ID': id, 'Fecha pago': fechaMediodia_(d.fecha), 'Monto': d.monto, 'Nombre de quien paga': d.nombre, 'Registrado por': 'Banco',
             'Registrado el': ahora, 'Confirmada': '', 'Fecha confirmación': ahora, 'Clave de rastreo': d.clave, 'Origen': 'Banco' });
           actividad_('Banco', 'Transferencia sin registrar', id + ' · $' + d.monto.toFixed(2));
+          log('   → nadie la había apuntado: la añado como ' + id);
         }
       });
       if (leido) h.addLabel(etq);
@@ -279,4 +290,15 @@ function instalarConfirmacionTransferencias() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'confirmarTransferenciasSantander') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('confirmarTransferenciasSantander').timeBased().everyMinutes(MIN_TRANSF_).create();
   PropertiesService.getScriptProperties().setProperty('TRANSF_ACTIVADOR_MIN', String(MIN_TRANSF_));
+}
+
+
+/** Ejecutable a mano (o sola una vez tras publicar): lee los avisos de depósito y manda a elpermachan qué hizo con cada uno. */
+function diagnosticoDepositosSantander() {
+  const diag = [];
+  let err = '';
+  try { confirmarTransferenciasSantander(diag); } catch (e) { err = String(e && e.stack || e); }
+  const txt = (err ? 'ERROR: ' + err + '\n\n' : '') + (diag.join('\n') || 'No encontré avisos de depósito de Santander de los últimos 14 días en elpermachan.');
+  enviarCorreo_(CORREO_CONTACTO_APPS_, 'Diagnóstico depósitos Santander', '<pre style="font-size:12px;white-space:pre-wrap">' + esc_(txt) + '</pre>');
+  return txt;
 }
