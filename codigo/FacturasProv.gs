@@ -224,6 +224,7 @@ function revisarFacturasProveedores() {
     }
     try { revisarPdfSinXml_(sh, msgs, propios); } catch (e) { Logger.log('PDF sin XML: ' + e); }
     try { rellenarLlegada_(sh); } catch (e) { Logger.log('Llegó a: ' + e); }
+    try { reclamarFacturasConErrores_(sh); } catch (e) { Logger.log('Reclamaciones: ' + e); }
   } finally { lock.releaseLock(); }
 }
 
@@ -417,11 +418,22 @@ function facturasProvConErrores(k) {
 /** Escribe al proveedor pidiendo que corrija sus datos fiscales (solo la administradora). */
 function facturaProvAvisarProveedor(k, id) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora puede escribir al proveedor.' };
-  const c = cfg_(), sh = hojaFactProv_(), v = leerTabla_(sh);
+  const sh = hojaFactProv_(), v = leerTabla_(sh);
   for (let i = 0; i < v.length; i++) if (String(v[i]['ID']) === String(id)) {
-    const r = v[i];
-    const prov = provDeFactura_(proveedoresBase_(), r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['Proveedor']);
-    let para = (prov && prov.correo) || String(r['Correo remitente'] || '').replace(/^.*<|>.*$/g, '');
+    const res = reclamarFactura_(sh, i + 2, v[i], proveedoresBase_());
+    if (res.ok) actividad_('Administración', 'Aviso a proveedor', v[i]['ID'] + ' · ' + v[i]['Proveedor']);
+    return res;
+  }
+  return { ok: false, error: 'No encuentro esa factura.' };
+}
+
+/** Manda la reclamación de una factura con errores al proveedor y apunta la fecha en «Aviso al proveedor». */
+function reclamarFactura_(sh, fila, r, lista) {
+  const c = cfg_();
+  {
+    const prov = provDeFactura_(lista, r['RFC emisor'], r['Correo remitente'], r['Nombre emisor'], r['Proveedor']);
+    const remit = soloCorreo_(r['Correo remitente']);
+    let para = (prov && soloCorreo_(prov.correo)) || (esNoResponder_(remit) || correosPropios_().indexOf(remit) >= 0 ? '' : remit);
     if (!emailValido_(para)) return { ok: false, error: 'No tengo un correo válido de este proveedor. Añádelo en Proveedores.' };
     const errs = String(r['Errores'] || '').split(' | ').filter(String);
     const html = '<div style="font-family:Arial,sans-serif;font-size:15px"><p>Buen día. Revisamos la factura ' + esc_(r['Folio'] || r['UUID']) + ' y necesita corregirse:</p><ul>' +
@@ -429,11 +441,28 @@ function facturaProvAvisarProveedor(k, id) {
       '<br>Código postal: ' + esc_(c.CP_FISCAL) + '<br>Régimen fiscal: 626 – Régimen Simplificado de Confianza<br>Uso de CFDI: G03 – Gastos en general</p>' +
       '<p>Por favor cancele la anterior y envíe la nueva (PDF + XML) a este correo. Gracias.<br>' + esc_(c.NOMBRE_NEGOCIO) + '</p></div>';
     GmailApp.sendEmail(para, 'Corrección de factura — ' + c.NOMBRE_NEGOCIO, 'Su factura necesita corregirse.', { htmlBody: html, name: String(c.NOMBRE_NEGOCIO) });
-    sh.getRange(i + 2, COL_FACT_PROV.indexOf('Aviso al proveedor') + 1).setValue(new Date()).setNumberFormat('dd/mm/yyyy hh:mm');
-    actividad_('Administración', 'Aviso a proveedor', r['ID'] + ' · ' + r['Proveedor']);
+    sh.getRange(fila, COL_FACT_PROV.indexOf('Aviso al proveedor') + 1).setValue(new Date()).setNumberFormat('dd/mm/yyyy hh:mm');
     return { ok: true, para: para };
   }
-  return { ok: false, error: 'No encuentro esa factura.' };
+}
+
+/** Regla de Brenda (14/12/2026): si la factura de un proveedor no está correcta, la reclamación sale sola y se avisa en la app.
+ *  Solo facturas que llegan desde que existe esta regla (las anteriores se reclaman con el botón), una vez por factura,
+ *  y nunca si el error es nuestro (falta configurar RFC_NEGOCIO). Lo que no se pudo enviar queda en el aviso de la app. */
+function reclamarFacturasConErrores_(sh) {
+  const pr = PropertiesService.getScriptProperties();
+  let desde = Number(pr.getProperty('RECLAMO_AUTO_DESDE') || 0);
+  if (!desde) { desde = Date.now(); pr.setProperty('RECLAMO_AUTO_DESDE', String(desde)); }
+  const v = leerTabla_(sh), lista = proveedoresBase_();
+  v.forEach((r, i) => {
+    if (!r['ID'] || String(r['Estado']) !== 'Con errores' || String(r['Aviso al proveedor'] || '')) return;
+    if (!(r['Recibida el'] instanceof Date) || r['Recibida el'].getTime() < desde) return;
+    if (/RFC_NEGOCIO/.test(String(r['Errores'] || ''))) return;
+    try {
+      const res = reclamarFactura_(sh, i + 2, r, lista);
+      if (res.ok) actividad_('Sistema', 'Reclamación enviada al proveedor', r['ID'] + ' · ' + r['Proveedor'] + ' · ' + res.para);   // si no, sigue en el aviso de la app
+    } catch (e) { Logger.log('Reclamación ' + r['ID'] + ': ' + e); }
+  });
 }
 
 /** La administradora marca una factura con errores como resuelta (p. ej. ya llegó la corregida). */
