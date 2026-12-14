@@ -189,7 +189,10 @@ function remitentesReenvioSantander_() {
   const c = cfg_();
   if (c.CORREOS_REENVIO_SANTANDER === undefined && !hojaTieneClave_('CORREOS_REENVIO_SANTANDER')) setConfig_('CORREOS_REENVIO_SANTANDER', '');   // correos que reenvían avisos (separados por comas)
   const extra = String(c.CORREOS_REENVIO_SANTANDER || '').split(/[,;\s]+/);
-  return [String(c.CORREO_ADMIN || ''), Session.getEffectiveUser().getEmail()].concat(extra)
+  // Session.getEffectiveUser() necesita un permiso (userinfo.email) que el proyecto no tiene: lanzaba un error y
+  // dejaba sin leer TODOS los avisos de Santander (pagos y depósitos). La cuenta de la app es elpermachan.
+  let yo = ''; try { yo = Session.getEffectiveUser().getEmail(); } catch (e) { yo = CORREO_CONTACTO_APPS_; }
+  return [String(c.CORREO_ADMIN || ''), yo, CORREO_CONTACTO_APPS_].concat(extra)
     .map(x => String(x).trim().toLowerCase()).filter(String);
 }
 function hojaTieneClave_(k) {
@@ -217,8 +220,8 @@ function confirmarTransferenciasSantander() {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
     const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
     const pr = PropertiesService.getScriptProperties();
-    if (pr.getProperty('DIAG_PAGOS_SANTANDER') !== '20261214') {   // una vez tras publicar: correo con lo que se leyó
-      pr.setProperty('DIAG_PAGOS_SANTANDER', '20261214');
+    if (pr.getProperty('DIAG_PAGOS_SANTANDER') !== '20261214b') {   // una vez tras publicar: correo con lo que se leyó
+      pr.setProperty('DIAG_PAGOS_SANTANDER', '20261214b');
       try { diagnosticoPagosSantander(); } catch (e) { Logger.log('Diagnóstico: ' + e); }
     }
     try { validarPagosSantander_(remitentesReenvioSantander_()); } catch (e) { Logger.log('Pagos Santander: ' + e); }
