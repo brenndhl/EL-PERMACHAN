@@ -10,10 +10,22 @@
 
 const DIAS_PAGO_BANCO_ = 4;   // la cajera puede apuntarlo unos días antes o después
 
+/** Los avisos nuevos de Santander (desde dic 2026) traen el HTML también en la parte de «texto», así que
+ *  getPlainBody() devuelve etiquetas: «Importe:</p></td><td><p>$$2,300.26». Se quitan antes de leer los datos
+ *  (sin esto no se validaba ningún pago: el importe salía 0). */
+function textoPlano_(s) {
+  return String(s || '')
+    .replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(p|tr|div|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&zwnj;/gi, '').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (x, n) => String.fromCharCode(Number(n)))
+    .replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+}
+
 /** «Confirmación de transferencia … Importe: $$3,062.00 MXP MXN  Fecha: 10/12/2026  Hora: 16:12 hrs  Referencia: 9484601 …
  *   a la cuenta terminación 1517 en BBVA MEXICO» */
 function datosPagoSantander_(texto, fechaCorreo) {
-  const t = String(texto || '').replace(/ /g, ' ').replace(/\*/g, '');
+  const t = textoPlano_(texto).replace(/\*/g, '');
   const im = /importe:?\s*\$*\s*([\d.,]+)/i.exec(t);
   const fm = /fecha:?\s*(\d{2})[\/-](\d{2})[\/-](\d{4})/i.exec(t);
   const hm = /hora:?\s*(\d{1,2}):(\d{2})/i.exec(t);
@@ -23,7 +35,7 @@ function datosPagoSantander_(texto, fechaCorreo) {
   const fecha = fm ? fm[3] + '-' + fm[2] + '-' + fm[1] : Utilities.formatDate(fechaCorreo, TZ_MX_, 'yyyy-MM-dd');
   const hora = hm ? ('0' + hm[1]).slice(-2) + ':' + hm[2] : '12:00';
   const cuando = Utilities.parseDate(fecha + ' ' + hora, TZ_MX_, 'yyyy-MM-dd HH:mm');
-  return { importe: im ? num_(im[1].replace(/,/g, '')) : 0, fecha: fecha, cuando: cuando, referencia: ref ? ref[1] : '', destino: destino, banco: banco };
+  return { importe: im ? num_(im[1].replace(/,/g, '')) : 0, fecha: fecha, hora: hora, cuando: cuando, referencia: ref ? ref[1] : '', destino: destino, banco: banco };
 }
 
 /** Fila de un pago puesto por el banco que la cajera todavía no ha apuntado (mismo importe, últimos días). */
@@ -56,8 +68,12 @@ function validarPagosSantander_(remitentes) {
     const d = datosPagoSantander_(m.getPlainBody(), m.getDate());
     if (!(d.importe > 0)) return;
     const filas = leerTabla_(sh);
-    const clave = d.referencia ? d.referencia + '|' + d.fecha : '';
+    // La «Referencia» de Santander se repite en todas las transferencias del día (p. ej. 0131226 el 12/12):
+    // la clave lleva también hora e importe. Las filas viejas guardaban solo «referencia|fecha».
+    const claveVieja = d.referencia ? d.referencia + '|' + d.fecha : '';
+    const clave = claveVieja ? claveVieja + '|' + d.hora + '|' + d.importe.toFixed(2) : '';
     if (filas.some(r => (clave && String(r['Referencia banco']) === clave) ||
+        (claveVieja && String(r['Referencia banco']) === claveVieja && Math.abs(num_(r['Importe']) - d.importe) < 0.005) ||
         (!clave && r['Validado banco'] instanceof Date && Math.abs(num_(r['Importe']) - d.importe) < 0.005 && r['Fecha pago'] instanceof Date && ymd_(r['Fecha pago']) === d.fecha))) return;   // ya leído
     const ref = clave || (d.fecha + '|' + d.importe);
     const cerca = r => {

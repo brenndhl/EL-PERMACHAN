@@ -166,7 +166,7 @@ function ligarConBanco_(sh, monto, fecha, quien, nombre) {
  *   Hora: 13:38 hrs  Banco emisor: BBVA MEXICO  Cuenta origen: 4975  Clave de rastreo: MBAN01…  Concepto de pago: coctel»
  *  Sirve igual si llega reenviado a mano («Fwd:», con la cabecera del reenvío delante). */
 function datosCorreoSantander_(texto, fechaCorreo) {
-  const t = String(texto || '').replace(/\u00a0/g, ' ').replace(/\*/g, '');
+  const t = textoPlano_(texto).replace(/\*/g, '');
   const campo = re => { const x = re.exec(t); return x ? x[1].trim() : ''; };
   const m = /abono\s+por\s+\$\s*([\d.,]+)/i.exec(t) || /\$\s*([\d.,]+)/.exec(t) || /(?:importe|monto)[^\d]{0,20}([\d.,]+)/i.exec(t);
   const monto = m ? num_(m[1].replace(/,/g, '')) : 0;
