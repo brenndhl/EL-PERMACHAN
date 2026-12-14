@@ -288,6 +288,7 @@ function revisarPdfSinXml_(sh, msgs, propios) {
 /* ---------------------------- Resumen diario a la contadora ---------------------------- */
 
 function enviarResumenFacturasProveedores() {
+  try { avisarDuenaFacturasProv_(); } catch (e) { Logger.log('Aviso a la dueña: ' + e); }
   const c = cfg_(), prueba = String(c.FACTURAS_PRUEBA || 'SI').toUpperCase() !== 'NO';
   const sh = hojaFactProv_(), filas = leerTabla_(sh);
   const pend = filas.map((r, i) => ({ r: r, fila: i + 2 })).filter(x => x.r['ID'] && x.r['Estado'] === 'Correcta' && !x.r['Enviada a contadora']);
@@ -311,6 +312,31 @@ function enviarResumenFacturasProveedores() {
     pend.forEach(x => sh.getRange(x.fila, col).setValue(ahora).setNumberFormat('dd/mm/yyyy hh:mm'));
   }
   return { enviadas: pend.length, para: para, prueba: prueba };
+}
+
+/** Regla de Brenda (14/12/2026): si la factura cuadra o no con lo pagado (un pago o la suma de varios) SOLO se le avisa
+ *  a ella y en la app; no frena el envío a Jovita ni provoca reclamación. Un correo al día (18 h) con las facturas
+ *  de proveedor que llegaron ese día. */
+function avisarDuenaFacturasProv_() {
+  const tz = Session.getScriptTimeZone(), hoy = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const filas = leerTabla_(hojaFactProv_()).filter(r => r['ID'] && r['Recibida el'] instanceof Date &&
+    Utilities.formatDate(r['Recibida el'], tz, 'yyyy-MM-dd') === hoy && ['No es de proveedor', 'Descartada'].indexOf(String(r['Estado'])) < 0);
+  if (!filas.length) return 0;
+  const pagos = {};
+  const res = facturasProvResumen_();
+  Object.keys(res).forEach(k => (res[k].hist || []).forEach(h => { pagos[h.id] = h.pago; }));
+  const m = x => '$' + num_(x).toFixed(2);
+  const lin = filas.map(r => {
+    const p = pagos[String(r['ID'])];
+    const cuadra = p ? (p.varios ? '✔ suma de ' + p.varios + ' pagos (' + p.id + ')' : p.compartido ? '✔ un pago (' + p.id + ') cubre ' + p.compartido + ' facturas' : '✔ pago ' + p.id) + (p.pagado ? '' : ' — aún pendiente')
+      : '⚠️ no cuadra con ningún pago';
+    const est = String(r['Estado']) === 'Correcta' ? 'Correcta → a Jovita' : 'Con errores → reclamación';
+    return '<tr><td>' + esc_(r['Proveedor']) + '</td><td>' + esc_(r['Folio'] || '') + '</td><td align="right">' + m(r['Total']) + '</td><td>' + esc_(est) + '</td><td>' + esc_(cuadra) + '</td></tr>';
+  });
+  enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), 'Facturas de proveedores de hoy: ' + filas.length + ' — ¿cuadran con los pagos?',
+    '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial,sans-serif"><tr><th>Proveedor</th><th>Folio</th><th>Total</th><th>Factura</th><th>Pagos</th></tr>' +
+    lin.join('') + '</table><p>Lo mismo lo ves en la app, en Proveedores.</p>');
+  return filas.length;
 }
 
 /* ---------------------------- Para la pantalla de Proveedores ---------------------------- */
