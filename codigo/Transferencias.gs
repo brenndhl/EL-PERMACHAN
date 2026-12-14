@@ -216,6 +216,11 @@ function confirmarTransferenciasSantander() {
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
     const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) -label:"' + ETQ_TRANSF_ + '" newer_than:14d', 0, 30);
+    const pr = PropertiesService.getScriptProperties();
+    if (pr.getProperty('DIAG_PAGOS_SANTANDER') !== '20261214') {   // una vez tras publicar: correo con lo que se leyó
+      pr.setProperty('DIAG_PAGOS_SANTANDER', '20261214');
+      try { diagnosticoPagosSantander(); } catch (e) { Logger.log('Diagnóstico: ' + e); }
+    }
     try { validarPagosSantander_(remitentesReenvioSantander_()); } catch (e) { Logger.log('Pagos Santander: ' + e); }
     if (!hilos.length) return;   // lo normal: nada nuevo, sale enseguida (corre cada 5 min)
     const sh = hojaTransf_();

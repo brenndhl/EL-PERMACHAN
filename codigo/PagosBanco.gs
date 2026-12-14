@@ -58,15 +58,19 @@ function proveedorPorCuenta_(filas, cuenta) {
 }
 
 /** Lee los avisos «Confirmación de transferencia» y valida los pagos. Devuelve cuántos tocó. */
-function validarPagosSantander_(remitentes) {
+function validarPagosSantander_(remitentes, diag) {
+  const log = x => { if (diag) diag.push(x); };
   const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("Confirmación de transferencia") newer_than:10d', 0, 40);
   if (!hilos.length) return 0;
   const sh = hojaPagoProv_();
   let n = 0;
   hilos.forEach(h => h.getMessages().forEach(m => {
-    if (!correoSantanderValido_(m, remitentes)) return;
-    const d = datosPagoSantander_(m.getPlainBody(), m.getDate());
-    if (!(d.importe > 0)) return;
+    if (!correoSantanderValido_(m, remitentes)) { log(m.getDate() + ' · ' + m.getFrom() + ' → no es de Santander ni de confianza'); return; }
+    // Primero el texto; si de ahí no sale el importe, el HTML (Santander cambia el formato de sus avisos).
+    let d = datosPagoSantander_(m.getPlainBody(), m.getDate());
+    if (!(d.importe > 0)) d = datosPagoSantander_(m.getBody(), m.getDate());
+    log(m.getDate() + ' · importe ' + d.importe + ' · ' + d.fecha + ' ' + d.hora + ' · ref ' + d.referencia + ' · cuenta ' + d.destino);
+    if (!(d.importe > 0)) { log('   → sin importe. Texto: ' + textoPlano_(m.getPlainBody()).slice(0, 400)); return; }
     const filas = leerTabla_(sh);
     // La «Referencia» de Santander se repite en todas las transferencias del día (p. ej. 0131226 el 12/12):
     // la clave lleva también hora e importe. Las filas viejas guardaban solo «referencia|fecha».
@@ -74,7 +78,7 @@ function validarPagosSantander_(remitentes) {
     const clave = claveVieja ? claveVieja + '|' + d.hora + '|' + d.importe.toFixed(2) : '';
     if (filas.some(r => (clave && String(r['Referencia banco']) === clave) ||
         (claveVieja && String(r['Referencia banco']) === claveVieja && Math.abs(num_(r['Importe']) - d.importe) < 0.005) ||
-        (!clave && r['Validado banco'] instanceof Date && Math.abs(num_(r['Importe']) - d.importe) < 0.005 && r['Fecha pago'] instanceof Date && ymd_(r['Fecha pago']) === d.fecha))) return;   // ya leído
+        (!clave && r['Validado banco'] instanceof Date && Math.abs(num_(r['Importe']) - d.importe) < 0.005 && r['Fecha pago'] instanceof Date && ymd_(r['Fecha pago']) === d.fecha))) { log('   → ya leído antes'); return; }
     const ref = clave || (d.fecha + '|' + d.importe);
     const cerca = r => {
       const f = r['Fecha pago'] instanceof Date ? r['Fecha pago'] : r['Fecha solicitud'];
@@ -91,6 +95,7 @@ function validarPagosSantander_(remitentes) {
       if (o.r['Estado'] !== 'Pagado') { cambios['Estado'] = 'Pagado'; cambios['Fecha pago'] = d.cuando; }
       actualizarFila_(sh, COL_PAGOPROV, o.i + 2, cambios);
       actividad_('Banco', 'Pago validado con Santander', o.r['ID'] + ' · ' + o.r['Proveedor'] + ' · $' + d.importe.toFixed(2));
+      log('   → valida ' + o.r['ID'] + ' (' + o.r['Proveedor'] + ', estado ' + o.r['Estado'] + ')');
     } else {
       const id = sigId_('SIG_PAGOPROV', 'P-');
       const prov = proveedorPorCuenta_(filas, d.destino) || ('Sin apuntar · cuenta ·' + (d.destino || '?') + (d.banco ? ' ' + d.banco : ''));
@@ -98,8 +103,21 @@ function validarPagosSantander_(remitentes) {
         'Importe': d.importe, 'Fecha límite': '', 'Adjunto': '', 'Solicitado por': 'Banco', 'Estado': 'Pagado', 'Fecha pago': d.cuando, 'Comprobante': '',
         'Correo al proveedor': '', 'Tipo': 'Proveedor', 'Validado banco': ahora, 'Referencia banco': ref, 'Cuenta destino': d.destino });
       actividad_('Banco', 'Pago sin apuntar', id + ' · $' + d.importe.toFixed(2) + ' a ·' + d.destino);
+      const mismos = filas.filter(r => r['ID'] && Math.abs(num_(r['Importe']) - d.importe) < 0.005)
+        .map(r => r['ID'] + ' [' + r['Estado'] + ', validado ' + (r['Validado banco'] instanceof Date) + ', solicitud ' + r['Fecha solicitud'] + ', pago ' + r['Fecha pago'] + ']');
+      log('   → no encontré pago apuntado; creo ' + id + '. Filas con ese importe: ' + (mismos.join(' · ') || 'ninguna'));
     }
     n++;
   }));
   return n;
+}
+
+/** Ejecutable a mano (o sola una vez tras publicar): valida y manda a elpermachan qué leyó de cada aviso y por qué. */
+function diagnosticoPagosSantander() {
+  const diag = [];
+  let err = '';
+  try { validarPagosSantander_(remitentesReenvioSantander_(), diag); } catch (e) { err = String(e && e.stack || e); }
+  const txt = (err ? 'ERROR: ' + err + '\n\n' : '') + (diag.join('\n') || 'No encontré avisos «Confirmación de transferencia» de los últimos 10 días.');
+  enviarCorreo_(CORREO_CONTACTO_APPS_, 'Diagnóstico pagos Santander', '<pre style="font-size:12px;white-space:pre-wrap">' + esc_(txt) + '</pre>');
+  return txt;
 }
