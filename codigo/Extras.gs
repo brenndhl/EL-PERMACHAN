@@ -720,6 +720,10 @@ function cajaCorte(k, c) {
     const vals = sh.getDataRange().getValues();
     let n = -1;
     for (let i = 1; i < vals.length; i++) if (vals[i][0] instanceof Date && ymd_(vals[i][0]) === clave) n = i + 1;
+    // Un corte nuevo no pisa otro ya guardado (para corregir está «✏️ Corregir o borrar»): evita perder el del día anterior
+    // si la app se quedó abierta con la fecha de ayer, y el correo repetido si se pulsa dos veces.
+    if (n > 0 && !c.corregir) return { ok: false, error: 'Ya hay un corte guardado del ' + Utilities.formatDate(fila['Fecha'], Session.getScriptTimeZone(), 'dd/MM/yyyy') +
+      '. Si es el de hoy, revisa la fecha; si quieres cambiarlo, usa «✏️ Corregir o borrar» en ese corte.' };
     if (n > 0) actualizarFila_(sh, COL_CORTES, n, fila); else agregarFila_(sh, COL_CORTES, fila);
     const saldo = saldoTarjeta_();
     const m = x => '$' + Number(x).toFixed(2);

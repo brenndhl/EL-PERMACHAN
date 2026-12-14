@@ -352,7 +352,7 @@ function panelInformeRangoCorreo(k, desdeTxt, hastaTxt) {
     '<table style="border-collapse:collapse;font-size:15px">' + fila('Solicitudes recibidas', a.recibidas + ' (antes: ' + p.recibidas + ')') + fila('Enviadas', a.enviadas) +
     fila('Rechazadas', a.rechazadas) + fila('Siguen pendientes', a.pendientes) + fila('Tiempo medio hasta enviar', a.diasTxt) + fila('Pedidas por la web', a.web) +
     fila('Clientes nuevos', a.nuevos) + '</table><p style="color:#666;font-size:13px">Comparado con ' + esc_(r.anteriorRango) + '. Pendientes con retraso hoy: ' + r.totalAtrasadas + '.</p></div>';
-  const para = String(c.CORREO_DUENA || c.CORREOS_AVISO);
+  const para = String(c.CORREO_DUENA || CORREO_CONTACTO_APPS_);   // no a la contadora
   enviarCorreo_(para, 'Informe de facturas ' + r.desde + ' a ' + r.hasta, html);
   return { ok: true, para: para };
 }

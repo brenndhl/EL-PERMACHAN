@@ -310,16 +310,25 @@
   // Transferencias apuntadas en la pestaña 📲 de ese día: se ponen solas en el corte (se pueden cambiar).
   var TRANSF_AUTO = true;
   $('c-transf').addEventListener('input', function () { TRANSF_AUTO = false; });
-  $('c-fecha').addEventListener('change', function () { TRANSF_AUTO = TRANSF_AUTO || !$('c-transf').value; ponerTransf(); calcular(); });
+  // La app se queda abierta de un día para otro: si nadie eligió otra fecha a mano, la fecha vuelve a ser hoy
+  // (el 11/12 se guardó el corte con fecha 10/12 y pisó el del día anterior).
+  var FECHA_MANUAL = false;
+  function hoyTxt() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function fechaAlDia() { if (!FECHA_MANUAL && $('c-fecha').value !== hoyTxt()) { $('c-fecha').value = hoyTxt(); ponerTransf(); calcular(); } }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) fechaAlDia(); });
+  window.addEventListener('focus', fechaAlDia);
+  $('c-fecha').addEventListener('input', function () { FECHA_MANUAL = $('c-fecha').value !== hoyTxt(); });
+  $('c-fecha').addEventListener('change', function () { FECHA_MANUAL = $('c-fecha').value !== hoyTxt(); TRANSF_AUTO = TRANSF_AUTO || !$('c-transf').value; ponerTransf(); calcular(); });
   function ponerTransf() {
     var d = D && D.transfPorDia && D.transfPorDia[$('c-fecha').value];
     $('c-transf-nota').textContent = d ? 'Apuntadas en 📲 Transferencias: ' + mxn(d.total) + ' (' + d.n + ')' : '';
     if (TRANSF_AUTO) $('c-transf').value = d ? d.total.toFixed(2) : '';
   }
-  (function () { var d = new Date(); $('c-fecha').value = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
+  $('c-fecha').value = hoyTxt();
   calcular();
   $('b-corte').onclick = function () {
     var btn = this; msg('m-corte', '');
+    fechaAlDia();
     leerArchivo($('c-foto'), function (foto) {
       if (foto === false) return msg('m-corte', 'El archivo pesa demasiado (máximo 8 MB).');
       llamar('cajaCorte', [K, { fecha: $('c-fecha').value, debito: $('c-debito').value, credito: $('c-credito').value, fondo: $('c-fondo').value, ventas: $('c-ventas').value,
@@ -329,7 +338,7 @@
           if (r.pagos) t += ' Pagos a proveedores de ese día: −' + mxn(r.pagos) + '. Queda ' + mxn(r.neto - r.pagos) + '.';
           if (r.diferencia !== '') t += Math.abs(r.diferencia) < 0.5 ? ' El efectivo cuadra ✔' : (r.diferencia > 0 ? ' Sobran ' : ' Faltan ') + mxn(Math.abs(r.diferencia)) + ' en efectivo.';
           msg('m-corte', t, 'ok');
-          ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); TRANSF_AUTO = true; calcular(); cargar();
+          ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); TRANSF_AUTO = true; FECHA_MANUAL = false; $('c-fecha').value = hoyTxt(); calcular(); cargar();
         }, function (e) { msg('m-corte', e); }, btn);
     });
   };
