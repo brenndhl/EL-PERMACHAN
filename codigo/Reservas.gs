@@ -107,7 +107,7 @@ function reservaPublica_(d) {
     }
     const id = sigId_('SIG_RESERVA', 'R-');
     agregarFila_(sh, COL_RESERVAS, { 'ID': id, 'Creada el': new Date(), 'Nombre': nombre, 'Teléfono': tel10, 'Fecha': fechaMediodia_(fecha), 'Hora': hhmm_(min), 'Personas': personas, 'Comentarios': com, 'Estado': 'Pendiente' });
-    try { enviarCorreo_(String(cfg_().CORREO_DUENA || cfg_().CORREOS_AVISO), 'Reserva nueva: ' + nombre + ' · ' + fecha + ' ' + hhmm_(min), '<p>' + esc_(nombre) + ' · ' + personas + ' personas · ' + esc_(fecha) + ' ' + hhmm_(min) + '<br>Tel/WhatsApp: ' + tel10 + (com ? '<br>' + esc_(com) : '') + '</p><p>Confírmala en Caja o Administración → Reservas.</p>'); } catch (err) { Logger.log(err); }
+    try { enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), 'Reserva nueva: ' + nombre + ' · ' + fecha + ' ' + hhmm_(min), '<p>' + esc_(nombre) + ' · ' + personas + ' personas · ' + esc_(fecha) + ' ' + hhmm_(min) + '<br>Tel/WhatsApp: ' + tel10 + (com ? '<br>' + esc_(com) : '') + '</p><p>Confírmala en Caja o Administración → Reservas.</p>'); } catch (err) { Logger.log(err); }
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }

@@ -180,7 +180,9 @@ function revisarFacturasProveedores() {
     const vistos = hilosSinFactProv_();
     // Sin lo que manda la propia app (from:me) ni las facturas a clientes de la contadora (Fact_Clientes).
     // Se pasa página a página: los hilos que ya se vio que no son de proveedor no deben tapar a los nuevos.
-    const q = 'has:attachment filename:xml -from:me -label:"' + ETQ_FACT_REV_ + '" -label:"' + ETIQUETA_IMPORTADO_ + '" newer_than:45d';
+    // Tampoco las solicitudes de factura (Jovita responde ahí con el XML de la factura al cliente) ni los complementos.
+    const q = 'has:attachment filename:xml -from:me -label:"' + ETQ_FACT_REV_ + '" -label:"' + ETIQUETA_IMPORTADO_ + '" -label:"Solicitud_Factura" -label:"Complementos_Pago" ' +
+      remitentesContadora_().map(c => '-from:' + c).join(' ') + ' newer_than:45d';
     let hechos = 0;
     for (let ini = 0; ini < 500 && hechos < 40; ini += 50) {
       const hilos = GmailApp.search(q, ini, 50);

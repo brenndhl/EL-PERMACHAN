@@ -10,7 +10,9 @@
  *                            y comprobantes de pago que mandan los clientes (piden su complemento)
  *   Pagos_Proveedores        SOLO avisos de Santander de transferencias que el restaurante hace
  *                            (llegan a calzadaleticia95 y se reenvían a la cuenta del Permachan)
- *   Solicitud_Factura        avisos de «Nueva solicitud de factura» y «Hacer complemento de pago»
+ *   Solicitud_Factura        avisos de «Nueva solicitud de factura» (y la respuesta de la contadora con la factura)
+ *   Complementos_Pago        complementos de pago (solo de solicitudes con pago por definir): el aviso «Hacer complemento
+ *                            de pago» a la contadora y el «Complemento de pago» que la app manda al cliente
  *   Solicitud_Pago           avisos de «Nuevo pago a proveedor pedido por …» (lo pide la cajera)
  *
  * Las tres primeras las pone cada proceso al leer el correo (ETIQUETA_IMPORTADO_, ETQ_FACT_REV_ y ETQ_TRANSF_).
@@ -25,11 +27,12 @@ const DEPOSITO_ = 'subject:("recibido un depósito" OR recibiste OR "has recibid
 
 /** [etiqueta, búsqueda de Gmail]. */
 const REGLAS_ETQ_ = [
-  ['Fact_Clientes', 'from:me subject:("Ya está tu factura" OR "Complemento de pago") -subject:"Hacer complemento"'],
+  ['Fact_Clientes', 'from:me subject:"Ya está tu factura"'],
+  ['Complementos_Pago', 'subject:("Hacer complemento de pago" OR "Complemento de pago")'],
   ['Fact_Proveedores', 'from:me subject:("Facturas de proveedores" OR "Corrección de factura")'],
   ['Pagos_Proveedores', DE_SANTANDER_ + ' (SPEI OR transferencia OR envío OR enviaste OR enviada) -' + DEPOSITO_],
   ['Transferencias_Clientes', 'subject:"comprobante de pago" -subject:"Restaurante El Permachan" ' + NO_SANTANDER_],
-  ['Solicitud_Factura', 'subject:("Nueva solicitud de factura" OR "Hacer complemento de pago")'],
+  ['Solicitud_Factura', 'subject:"Nueva solicitud de factura"'],
   ['Solicitud_Pago', 'subject:"Nuevo pago a proveedor pedido por"']
 ];
 
@@ -112,7 +115,9 @@ function anotarHiloSinFactProv_(id) {
 /** Un correo no puede ser de cliente y de proveedor a la vez: las solicitudes no son facturas, y lo que manda la app
  *  a un cliente (o lo de la contadora) no es de proveedor. */
 function quitarCruces_() {
-  [['Solicitud_Factura', 'Fact_Clientes'], ['Fact_Clientes', 'Fact_Proveedores']].forEach(p => {
+  // [la que se queda, la que se quita]
+  [['Solicitud_Factura', 'Fact_Clientes'], ['Fact_Clientes', 'Fact_Proveedores'], ['Solicitud_Factura', 'Fact_Proveedores'],
+   ['Complementos_Pago', 'Fact_Clientes'], ['Complementos_Pago', 'Solicitud_Factura'], ['Complementos_Pago', 'Fact_Proveedores']].forEach(p => {
     const hilos = GmailApp.search('label:"' + p[0] + '" label:"' + p[1] + '"', 0, 100);
     if (hilos.length) etiqueta_(p[1]).removeFromThreads(hilos);
   });
