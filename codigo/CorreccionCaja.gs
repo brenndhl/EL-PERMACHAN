@@ -117,16 +117,20 @@ function correccionCaja20261214_() {
       { prov: 'Gas', imp: 2300.26, cuando: '2026-12-12T17:13:34' },
       { prov: 'Mercado Pago', imp: 4310.89, cuando: '2026-12-14T07:11:52', concepto: 'Compra con la tarjeta de la cuenta (MERCADOPAGO *ME Juárez)' }];
     const sh = hojaPagoProv_(), filas = leerTabla_(sh);   // fila i de la tabla = fila i + 2 de la hoja
-    const enVentana = r => { const f = r['Fecha pago'] instanceof Date ? r['Fecha pago'] : r['Fecha solicitud']; return f instanceof Date && ymd_(f) >= '2026-12-05' && ymd_(f) <= '2026-12-15'; };
+    // Para buscar un pago que ya está: cualquiera de sus fechas (solicitud o pago) entre el 25/11 y el 15/12.
+    // Para borrar repetidos: solo los de estos días (pago o solicitud desde el 9/12), para no tocar pagos antiguos del mismo importe.
+    const fechas = r => [r['Fecha pago'], r['Fecha solicitud']].filter(f => f instanceof Date).map(ymd_);
+    const enVentana = r => fechas(r).some(d => d >= '2026-11-25' && d <= '2026-12-15');
+    const deEstosDias = r => fechas(r).some(d => d >= '2026-12-09' && d <= '2026-12-15');
     const usadas = {}, borrar = [];
     esperados.forEach(e => {
       const cand = filas.map((r, i) => ({ r: r, i: i })).filter(o => o.r['ID'] && !usadas[o.i] && enVentana(o.r) && Math.abs(num_(o.r['Importe']) - e.imp) < 0.005)
-        .sort((a, b) => (b.r['Validado banco'] instanceof Date) - (a.r['Validado banco'] instanceof Date) || (b.r['Estado'] === 'Pagado') - (a.r['Estado'] === 'Pagado'));
+        .sort((a, b) => deEstosDias(b.r) - deEstosDias(a.r) || (b.r['Validado banco'] instanceof Date) - (a.r['Validado banco'] instanceof Date) || (b.r['Estado'] === 'Pagado') - (a.r['Estado'] === 'Pagado'));
       if (cand.length) {
         const o = cand[0]; usadas[o.i] = true;
         actualizarFila_(sh, COL_PAGOPROV, o.i + 2, { 'Estado': 'Pagado', 'Fecha pago': mx(e.cuando) });
         log.push('Pago ' + o.r['ID'] + ' ' + o.r['Proveedor'] + ' $' + e.imp.toFixed(2) + ': ok');
-        cand.slice(1).forEach(x => { usadas[x.i] = true; borrar.push(x); log.push('Pago repetido ' + x.r['ID'] + ' $' + e.imp.toFixed(2) + ': borrado'); });
+        cand.slice(1).filter(x => deEstosDias(x.r)).forEach(x => { usadas[x.i] = true; borrar.push(x); log.push('Pago repetido ' + x.r['ID'] + ' $' + e.imp.toFixed(2) + ': borrado'); });
       } else {
         const id = sigId_('SIG_PAGOPROV', 'P-');
         agregarFila_(sh, COL_PAGOPROV, { 'ID': id, 'Fecha solicitud': mx(e.cuando), 'Proveedor': e.prov, 'Correo proveedor': '', 'Concepto': e.concepto || 'Transferencia Santander (añadida al cuadrar con el banco)',
@@ -138,7 +142,7 @@ function correccionCaja20261214_() {
     // Repetidos con centavos de diferencia del Pollo de 3,062 (solo hubo una transferencia)
     filas.forEach((r, i) => {
       const d = Math.abs(num_(r['Importe']) - 3062);
-      if (r['ID'] && !usadas[i] && enVentana(r) && d >= 0.005 && d < 1) { usadas[i] = true; borrar.push({ r: r, i: i }); log.push('Pago repetido ' + r['ID'] + ' $' + num_(r['Importe']).toFixed(2) + ': borrado'); }
+      if (r['ID'] && !usadas[i] && deEstosDias(r) && d >= 0.005 && d < 1) { usadas[i] = true; borrar.push({ r: r, i: i }); log.push('Pago repetido ' + r['ID'] + ' $' + num_(r['Importe']).toFixed(2) + ': borrado'); }
     });
     // Otros pagos «Pagado» de esos días que no salen en Santander: no se tocan (pueden ser en efectivo), solo se avisan.
     filas.forEach((r, i) => {
