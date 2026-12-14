@@ -1102,13 +1102,20 @@ function importarCorreosContadora() {
   let guardados = 0, correos = 0;
   try {
     const etiqueta = GmailApp.getUserLabelByName(ETIQUETA_IMPORTADO_) || GmailApp.createLabel(ETIQUETA_IMPORTADO_);
-    const q = '(' + remitentesContadora_().map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} -subject:"Nueva solicitud de factura" newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
+    // Ojo: la contadora casi siempre RESPONDE al aviso «Nueva solicitud de factura» con el PDF y el XML, así que
+    // esos hilos hay que leerlos también (del 11 al 14/12 se excluían y sus facturas no llegaban al cliente).
+    // De esos hilos solo se leen los mensajes de la contadora, y no se les pone Fact_Clientes (son Solicitud_Factura):
+    // la lista MSG_IMPORTADOS evita leer dos veces el mismo mensaje.
+    const remitentes = remitentesContadora_();
+    const q = '(' + remitentes.map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
     const props = PropertiesService.getScriptProperties();
     const hechos = JSON.parse(props.getProperty('MSG_IMPORTADOS') || '[]');
     const carpeta = carpetaSubida_();
     GmailApp.search(q, 0, 30).forEach(hilo => {
       hilo.getMessages().forEach(m => {
         if (hechos.indexOf(m.getId()) >= 0) return;
+        const de = String(m.getFrom() || '').toLowerCase();
+        if (!remitentes.some(c => de.indexOf(c) >= 0)) return;   // el aviso de la app (ticket, constancia) no es factura
         const archivos = [];
         m.getAttachments({ includeInlineImages: false }).forEach(a => {
           const n = String(a.getName() || '').toLowerCase();
@@ -1118,7 +1125,7 @@ function importarCorreosContadora() {
         emparejarYGuardar_(archivos, carpeta, m.getId()).forEach(() => guardados++);
         hechos.push(m.getId()); correos++;
       });
-      hilo.addLabel(etiqueta);
+      if (!/nueva solicitud de factura|hacer complemento de pago/i.test(hilo.getFirstMessageSubject())) hilo.addLabel(etiqueta);
     });
     props.setProperty('MSG_IMPORTADOS', JSON.stringify(hechos.slice(-400)));
   } finally { lock.releaseLock(); }
