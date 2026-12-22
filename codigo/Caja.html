@@ -80,7 +80,7 @@
   </div>
 </div>
 <div id="aviso-corte">⏰ Ya son las 5: haz el corte de hoy. Toca aquí.</div>
-<div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="transf">📲<br>Transferencias</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="inf">📊<br>Informe</button><button data-t="prov">🚚<br>Proveedores</button><button data-t="rfc">🔎<br>RFC</button><button data-t="reserv">📅<br>Reservas</button><button data-t="resp">💬<br>Respuestas</button></div>
+<div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="transf">📲<br>Transferencias</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="inf">💳<br>Tarjeta</button><button data-t="prov">🚚<br>Proveedores</button><button data-t="rfc">🔎<br>RFC</button><button data-t="reserv">📅<br>Reservas</button><button data-t="resp">💬<br>Respuestas</button></div>
 <main>
   <section id="t-pagos">
     <div class="card">
@@ -117,7 +117,7 @@
   </section>
 
   <section id="t-inf" class="oculto">
-    <div class="card"><h2>📊 Informe de la tarjeta</h2><div class="chips" id="inf-chips"></div></div>
+    <div class="card"><h2>💳 Tarjeta</h2><div class="chips" id="inf-chips"></div></div>
     <div id="inf-cont"><div class="card nota">Cargando…</div></div>
   </section>
 
@@ -215,20 +215,7 @@
       hk('h-pend', '⏳ Dinero por validar', ((s.porValidar || 0) >= 0 ? '+' : '') + mxn(s.porValidar || 0), pc.n + ' cortes sin validar +' + mxn(pc.total) + '<br>' + pp.n + ' pagos sin aviso del banco −' + mxn(pp.total)) +
       hk('h-rec', '📥 Dinero recibido', mxn(recibido), P.cortes + ' cortes (' + mxn(P.entro) + ')' + (P.transferencias ? '<br>' + (P.nTransferencias || 0) + ' transferencias de clientes (' + mxn(P.transferencias) + ')' : '') + '<br>Comisión Getnet: ' + mxn(P.comision)) +
       hk('h-pag', '💸 Pagos hechos', mxn(P.pagos), (P.nPagos != null ? P.nPagos : (r.pagos || []).length) + ' pagos · proveedores ' + mxn(P.pagosProveedor) + (P.pagosPedido ? '<br>Compras de pedidos ' + mxn(P.pagosPedido) : '')) + '</div>';
-    var tot = Math.max(recibido + P.pagos, 1);
-    h += '<div class="card"><div class="nom">⚖️ Del ' + fb(P.desde) + ' al ' + fb(P.hasta) + ': ' + (P.resultado >= 0 ? 'quedan ' : 'faltan ') + '<span style="color:' + (P.resultado >= 0 ? '#1f7a3a' : '#b3261e') + '">' + mxn(Math.abs(P.resultado)) + '</span></div>' +
-      '<div class="flujo"><div style="width:' + (100 * recibido / tot).toFixed(1) + '%;background:#1f7a3a"></div><div style="width:' + (100 * P.pagos / tot).toFixed(1) + '%;background:#b3261e"></div></div>' +
-      '<div class="meta">🟩 Recibido ' + mxn(recibido) + ' · 🟥 Pagado ' + mxn(P.pagos) + '</div>';
-    var dias = {};
-    (r.cortes || []).forEach(function (c) { (dias[c.fecha] = dias[c.fecha] || { i: 0, o: 0 }).i += Number(c.cuenta) || 0; });
-    (r.pagos || []).forEach(function (q) { if (q.dia) (dias[q.dia] = dias[q.dia] || { i: 0, o: 0 }).o += Number(q.importe) || 0; });
-    var ks = Object.keys(dias).sort().slice(-31), mx = 1;
-    ks.forEach(function (d) { mx = Math.max(mx, dias[d].i, dias[d].o); });
-    if (ks.length) h += '<div class="barras" style="margin-top:10px">' + ks.map(function (d) { var x = dias[d];
-      return '<div class="d"><div class="meta">' + fb(d).slice(0, 5) + '</div><div title="Llegó ' + mxn(x.i) + ' · pagado ' + mxn(x.o) + '">' +
-        (x.i ? '<div class="b bi" style="width:' + (100 * x.i / mx).toFixed(1) + '%"></div>' : '') + (x.o ? '<div class="b bo" style="width:' + (100 * x.o / mx).toFixed(1) + '%"></div>' : '') + '</div></div>'; }).join('') +
-      '<div class="meta" style="margin-top:4px">Por día: 🟩 lo que llega de los cortes · 🟥 pagos</div></div>';
-    return h + '</div>';
+    return h;   // en la app de la cajera solo las cuatro tarjetas
   }
   function pintarInfCaja() {
     var at = [['hoy', 'Hoy'], ['7', '7 días'], ['mes', 'Este mes'], ['pasado', 'Mes pasado'], ['todo', 'Todo']];
@@ -237,12 +224,8 @@
     $('inf-cont').innerHTML = '<div class="card nota">Cargando…</div>';
     llamar('informeCaja', [K, rangoC(INFC)], function (r) {
       var fb = function (f) { var q = String(f).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : f; };
-      var P = r.periodo, fila = function (t, v, b) { return '<tr><td>' + t + '</td><td style="text-align:right;white-space:nowrap">' + (b ? '<b>' + v + '</b>' : v) + '</td></tr>'; };
-      $('inf-cont').innerHTML = heroInforme(r, r.saldo, P, fb) +
-        '<div class="card"><table class="ped">' + fila('Ventas con tarjeta · ' + P.cortes + ' cortes (' + P.validados + ' validados)', mxnC(P.tarjeta)) +
-        fila('− Comisión Getnet', mxnC(P.comision)) + fila('+ Entró a la cuenta', mxnC(P.entro)) + (P.transferencias ? fila('+ Transferencias de clientes', mxnC(P.transferencias)) : '') +
-        fila('− Pagos', mxnC(P.pagos)) + fila('= Resultado del periodo', mxnC(P.resultado), true) +
-        fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + mxnC(r.pendientes.total)) + '</table></div>';
+      var P = r.periodo;
+      $('inf-cont').innerHTML = heroInforme(r, r.saldo, P, fb);
     }, function (e) { $('inf-cont').innerHTML = '<div class="msg err">' + esc(e) + '</div>'; });
   }
   // Pestañas compartidas con Administración (se cargan la primera vez que se abren)
