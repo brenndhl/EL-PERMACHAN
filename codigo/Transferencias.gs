@@ -228,6 +228,7 @@ function confirmarTransferenciasSantander(diag) {
   }
   const remitentes = remitentesReenvioSantander_();
   try { validarPagosSantander_(remitentes); } catch (e) { Logger.log('Pagos Santander: ' + e); }
+  try { unirPagosBanco_(); } catch (e) { Logger.log('Unir pagos del banco: ' + e); }   // en cada pasada; bloquea solo si hay algo que unir
   // Ya no se excluyen los hilos con la etiqueta Transferencias_Clientes: el aviso de $190 del 10/12 la tenía puesta
   // sin haberse leído nunca y quedaba fuera para siempre. Lo que evita repetir es la clave de rastreo.
   const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) newer_than:14d', 0, 30);

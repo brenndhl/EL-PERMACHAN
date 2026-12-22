@@ -746,7 +746,8 @@
       var $f = mxn;
       var fb = function (f) { var q = String(f).split('-'); return q.length === 3 ? q[2] + '/' + q[1] + '/' + q[0] : f; };
       var ts = cs.tasas || {};
-      $('prov-lista').innerHTML = '<div class="kpis">' + kpi($f(cs.saldo ? cs.saldo.total : 0), '💳 Dinero de tarjeta acumulado', false) + kpi($f(mm.tarjeta), 'Tarjeta este mes (' + mm.dias + ' días)', false) +
+      $('prov-lista').innerHTML = '<div class="kpis">' + kpi($f(cs.saldo ? cs.saldo.total : 0), '💳 Dinero de tarjeta acumulado', false) +
+        kpi($f(cs.saldo ? cs.saldo.validado || 0 : 0), '✔ Validado con Santander', false) + kpi($f(cs.saldo ? cs.saldo.porValidar || 0 : 0), '⏳ Por validar (cortes − pagos)', false) + kpi($f(mm.tarjeta), 'Tarjeta este mes (' + mm.dias + ' días)', false) +
         kpi($f(mm.comision), 'Comisión Getnet este mes', false) + kpi($f(mm.neto), 'Llega a la cuenta este mes', false) + kpi('−' + $f(mm.pagos || 0), 'Pagos a proveedores este mes', false) +
         (mm.ventas ? kpi((mm.diferencia > 0 ? '+' : '') + $f(mm.diferencia), 'Diferencias de efectivo', Math.abs(mm.diferencia) >= 0.5) : '') + '</div>' +
         '<div class="card form"><b>💳 Saldo de la cuenta de la tarjeta</b><div class="meta">Ahora el sistema calcula <b>' + $f(cs.saldo ? cs.saldo.total : 0) + '</b>: saldo de partida ' + $f(cs.saldo ? cs.saldo.inicial : 0) + ' (desde el ' + fb(cs.saldo ? cs.saldo.desde : '') + ') + lo que llega de los cortes − pagos. Detalle completo en «📊 Informe».</div>' +
@@ -929,6 +930,8 @@
         fila('− Compras de pedidos (tickets)', mxn(P.pagosPedido)) +
         fila('= Resultado del periodo', mxn(P.resultado), true) +
         fila('💳 Dinero en la tarjeta hoy (desde el ' + fb(s.desde) + ')', mxn(s.total), true) +
+        fila('· ✔ Validado con Santander', mxn(s.validado || 0)) +
+        fila('· ⏳ Por validar: ' + (s.porValidarCortes ? s.porValidarCortes.n : 0) + ' cortes +' + mxn(s.porValidarCortes ? s.porValidarCortes.total : 0) + ', ' + (s.porValidarPagos ? s.porValidarPagos.n : 0) + ' pagos −' + mxn(s.porValidarPagos ? s.porValidarPagos.total : 0), mxn(s.porValidar || 0)) +
         fila('Última comprobación con Santander', ultimo ? esc(ultimo.fecha) + ' · ' + mxn(ultimo.real) + ' · ' + (Math.abs(ultimo.diferencia) < 1 ? '✔ cuadró' : (ultimo.diferencia > 0 ? 'sobraban ' : 'faltaban ') + mxn(Math.abs(ultimo.diferencia))) : 'todavía no') +
         fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + mxn(r.pendientes.total)) +
         fila('Pedidos', r.pedidos.porPedir + ' por pedir · ' + r.pedidos.enCamino + ' en camino · ' + r.pedidos.recibidos + ' recibidos') + '</table>' +

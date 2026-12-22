@@ -803,15 +803,22 @@ function saldoTarjeta_() {
   // Transferencias de clientes que ya llegaron al banco (confirmadas, o leídas del aviso aunque nadie las apuntara)
   let tr = 0;
   try { tr = transfTodas_().filter(t => t.fecha && t.fecha >= b.transfDesde && t.estado !== 'Sin confirmar').reduce((a, t) => a + t.monto, 0); } catch (err) { Logger.log(err); }
+  // Validado = lo que ya se ha visto en Santander (saldo de la comprobación, cortes validados, transferencias confirmadas
+  // y pagos con aviso del banco). Por validar = cortes sin validar (lo que se calcula que llegará) − pagos sin aviso del banco.
+  const cPend = cortes.filter(c => !c.validado), pPend = pagos.filter(p => !p.validado);
+  const porValCortes = cPend.reduce((a, c) => a + c.cuenta, 0), porValPagos = pPend.reduce((a, p) => a + p.importe, 0);
+  const total = r2_(b.monto + netos + tr - sp), porValidar = r2_(porValCortes - porValPagos);
   return { inicial: b.monto, desde: b.desde, puesto: b.puesto, netos: r2_(netos), pagos: r2_(sp), pagosProveedor: r2_(prov), pagosPedido: r2_(sp - prov),
-    transferencias: r2_(tr), cortes: cortes.length, validados: cortes.filter(c => c.validado).length, total: r2_(b.monto + netos + tr - sp) };
+    transferencias: r2_(tr), cortes: cortes.length, validados: cortes.filter(c => c.validado).length, total: total,
+    validado: r2_(total - porValidar), porValidar: porValidar,
+    porValidarCortes: { n: cPend.length, total: r2_(porValCortes) }, porValidarPagos: { n: pPend.length, total: r2_(porValPagos) } };
 }
 
 /** Pagos a proveedores ya pagados (salen de la cuenta de la tarjeta), con su día de pago. */
 function pagosPagados_() {
   return leerTabla_(hojaPagoProv_()).filter(r => r['ID'] && r['Estado'] === 'Pagado')
     .map(r => ({ dia: r['Fecha pago'] instanceof Date ? ymd_(r['Fecha pago']) : (r['Fecha solicitud'] instanceof Date ? ymd_(r['Fecha solicitud']) : ''),
-      ts: r['Fecha pago'] instanceof Date ? r['Fecha pago'].getTime() : null,
+      ts: r['Fecha pago'] instanceof Date ? r['Fecha pago'].getTime() : null, validado: r['Validado banco'] instanceof Date,
       importe: num_(r['Importe']), proveedor: r['Proveedor'], concepto: r['Concepto'], tipo: r['Tipo'] || 'Proveedor', id: r['ID'], por: r['Solicitado por'] || '',
       pagado: fmtFecha_(r['Fecha pago'], true) }));
 }
@@ -1228,7 +1235,9 @@ function informePdfBlob_(k, f) {
     fila('− Pagos a proveedores', m(P.pagosProveedor)) +
     fila('− Compras de pedidos (tickets)', m(P.pagosPedido)) +
     fila('= Resultado del periodo', m(P.resultado), true) + '</table>' +
-    '<table style="margin-top:8px">' + fila('Dinero en la tarjeta hoy según el sistema (desde el saldo inicial del ' + fb(s.desde) + ')', m(s.total), true) + '</table>' +
+    '<table style="margin-top:8px">' + fila('Dinero en la tarjeta hoy según el sistema (desde el saldo inicial del ' + fb(s.desde) + ')', m(s.total), true) +
+      fila('· Validado con Santander', m(s.validado)) +
+      fila('· Por validar (' + s.porValidarCortes.n + ' cortes + ' + m(s.porValidarCortes.total) + ', ' + s.porValidarPagos.n + ' pagos − ' + m(s.porValidarPagos.total) + ')', m(s.porValidar)) + '</table>' +
     '<table style="margin-top:8px">' +
     fila('Última comprobación con Santander', ult ? e(ult.fecha) + ' · ' + m(ult.real) + ' · ' + (Math.abs(ult.diferencia) < 1 ? '<span class="ok">cuadró</span>' : '<span class="no">' + (ult.diferencia > 0 ? 'sobraban ' : 'faltaban ') + m(Math.abs(ult.diferencia)) + '</span>') : 'todavía no') +
     fila('Pagos pendientes de pagar', r.pendientes.n + ' · ' + m(r.pendientes.total)) +
