@@ -167,7 +167,7 @@ function datosInformeContadora_(mes) {
         });
       } catch (e) { Logger.log('XML de ' + r['ID'] + ': ' + e); }
       if (txt) xmls.push([txt, 'Facturas de proveedores/' + fecha + ' ' + String(r['RFC emisor'] || '') + ' ' + uuid + '.xml']);
-      (atrasada ? atrasadasProv : recibidas).push(conImportes({ fecha: fecha, llego: llego, rfc: String(r['RFC emisor'] || ''), nombre: nombre, folio: String(r['Folio'] || ''), uuid: uuid,
+      (atrasada ? atrasadasProv : recibidas).push(conImportes({ fecha: fecha, llego: llego, rfc: String(r['RFC emisor'] || ''), nombre: nombre + (est === EST_PAPEL_ ? ' (en papel, falta el XML)' : ''), folio: String(r['Folio'] || ''), uuid: uuid,
         errores: est === 'Con errores' ? String(r['Errores'] || 'Con errores') : '' }, txt ? importesCfdi_(txt) : null, num_(r['Total'])));
     });
     recibidas.sort(porFecha); atrasadasProv.sort(porFecha);
