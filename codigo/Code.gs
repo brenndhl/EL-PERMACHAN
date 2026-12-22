@@ -1155,10 +1155,27 @@ function celda_(v) {
 function objeto_(cols, fila) { const o = {}; cols.forEach((h, i) => { o[h] = fila[i]; }); return o; }
 
 function leerTabla_(sh) {
-  if (sh.getLastRow() < 2) return [];
-  const cols = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, cols.length).getValues().map(f => objeto_(cols, f));
+  const memo = MEMO_TABLAS_ ? MEMO_TABLAS_[sh.getSheetId()] : null;
+  if (memo) return memo.map(o => Object.assign({}, o));
+  let filas = [];
+  const n = sh.getLastRow();
+  if (n >= 2) {
+    const v = sh.getRange(1, 1, n, sh.getLastColumn()).getValues(), cols = v[0];
+    filas = v.slice(1).map(f => objeto_(cols, f));
+  }
+  if (MEMO_TABLAS_) MEMO_TABLAS_[sh.getSheetId()] = filas.map(o => Object.assign({}, o));
+  return filas;
 }
+
+/** Pantallas que leen la misma hoja varias veces (p. ej. Caja: Pagos proveedores 4 veces): dentro de conMemo_
+ *  cada hoja se lee una sola vez. Cualquier escritura con agregarFila_/actualizarFila_ vacía lo guardado. */
+let MEMO_TABLAS_ = null;
+function conMemo_(fn) {
+  const antes = MEMO_TABLAS_;
+  if (!MEMO_TABLAS_) MEMO_TABLAS_ = {};
+  try { return fn(); } finally { MEMO_TABLAS_ = antes; }
+}
+function olvidarTablas_() { if (MEMO_TABLAS_) Object.keys(MEMO_TABLAS_).forEach(k => { delete MEMO_TABLAS_[k]; }); }
 
 function buscarCliente_(rfc) {
   const sh = hoja_(HOJAS.CLIENTES);
@@ -1180,10 +1197,12 @@ function folioDuplicado_(folio) {
 }
 
 function agregarFila_(sh, cols, obj) {
+  olvidarTablas_();
   sh.appendRow(cols.map(h => celda_(obj[h])));
 }
 
 function actualizarFila_(sh, cols, fila, cambios) {
+  olvidarTablas_();
   Object.keys(cambios).forEach(k => {
     const c = cols.indexOf(k);
     if (c >= 0) sh.getRange(fila, c + 1).setValue(celda_(cambios[k]));

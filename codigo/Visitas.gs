@@ -12,7 +12,7 @@ const COL_VISITAS = ['Fecha', 'Tipo', 'Página / evento', 'Origen', 'Dispositivo
 const EVENTOS_WEB_ = { reserva: 'Reserva enviada', whatsapp: 'Tocó WhatsApp', maps: 'Abrió Google Maps', factura: 'Fue a pedir factura', instagram: 'Abrió Instagram', menu: 'Vio fotos del menú', telefono: 'Tocó llamar' };
 
 function hojaVisitas_() {
-  const nueva = !ss_().getSheetByName(HOJA_VISITAS_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_VISITAS_] && !ss_().getSheetByName(HOJA_VISITAS_);
   const sh = asegurarCols_(hojaCon_(HOJA_VISITAS_, COL_VISITAS), COL_VISITAS);
   if (nueva) sh.getRange(2, 1, sh.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy hh:mm');
   return sh;

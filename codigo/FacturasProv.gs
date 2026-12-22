@@ -19,7 +19,7 @@ const REGIMEN_RECEPTOR_ = '626';   // RESICO
 const USO_CFDI_ = 'G03';           // Gastos en general
 
 function hojaFactProv_() {
-  const nueva = !ss_().getSheetByName(HOJA_FACT_PROV_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_FACT_PROV_] && !ss_().getSheetByName(HOJA_FACT_PROV_);
   const sh = asegurarCols_(hojaCon_(HOJA_FACT_PROV_, COL_FACT_PROV), COL_FACT_PROV);
   if (nueva) {
     sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy hh:mm');

@@ -31,7 +31,7 @@ const COL_RESP_ = ['Fecha', 'Quién', 'Mensaje del cliente', 'Respuesta sugerida
 const APP_URL_RESP_ = 'https://brenndhl.github.io/EL-PERMACHAN/';
 
 function hojaInfo_() {
-  const nueva = !ss_().getSheetByName(HOJA_INFO_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_INFO_] && !ss_().getSheetByName(HOJA_INFO_);
   const sh = hojaCon_(HOJA_INFO_, COL_INFO_);
   if (nueva) {
     sh.getRange(2, 1, FICHA_CAMPOS_.length, 3).setValues(FICHA_CAMPOS_);

@@ -17,7 +17,9 @@ const DIAS_CSF_ = 182;   // la constancia se pide renovar cada ~6 meses
 
 /* ============================ UTILIDADES ============================ */
 
+const HOJAS_ABIERTAS_ = {};   // por ejecución: cada pestaña se busca una sola vez
 function hojaCon_(nombre, cols) {
+  if (HOJAS_ABIERTAS_[nombre]) return HOJAS_ABIERTAS_[nombre];
   const ss = ss_();
   let sh = ss.getSheetByName(nombre);
   if (!sh) {
@@ -25,7 +27,7 @@ function hojaCon_(nombre, cols) {
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#1f4e5f').setFontColor('#ffffff');
     sh.setFrozenRows(1);
   }
-  return sh;
+  return (HOJAS_ABIERTAS_[nombre] = sh);
 }
 
 function sigId_(prop, prefijo) {
@@ -342,9 +344,12 @@ const COL_PEDIDOS = ['ID', 'Fecha', 'Proveedor', 'Producto', 'Cantidad', 'Notas'
 function hojaPagoProv_() { return asegurarCols_(hojaCon_('Pagos proveedores', COL_PAGOPROV), COL_PAGOPROV); }
 function hojaPedidos_() { return asegurarCols_(hojaCon_('Pedidos', COL_PEDIDOS), COL_PEDIDOS); }
 /** Añade a la cabecera las columnas nuevas que falten (hojas creadas con una versión anterior). */
+const COLS_VISTAS_ = new Map();   // por ejecución: la cabecera de cada pestaña se comprueba una sola vez
 function asegurarCols_(sh, cols) {
+  if ((COLS_VISTAS_.get(sh) || 0) >= cols.length) return sh;
   const n = sh.getLastColumn();
   if (n < cols.length) sh.getRange(1, n + 1, 1, cols.length - n).setValues([cols.slice(n)]).setFontWeight('bold').setBackground('#1f4e5f').setFontColor('#ffffff');
+  COLS_VISTAS_.set(sh, cols.length);
   return sh;
 }
 
@@ -373,6 +378,12 @@ function guardarAdjuntoCaja_(archivo, nombre) {
 /** Datos de Caja: pagos y pedidos (pendientes primero). */
 function cajaDatos(k) {
   if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  // Arreglos únicos (ya aplicados casi siempre) antes de leer, para no leer datos de antes del arreglo.
+  try { correccionesCaja_(); } catch (err) { Logger.log(err); }
+  try { unirProveedoresConocidos_(); } catch (err) { Logger.log(err); }
+  return conMemo_(() => cajaDatosLeer_(k));
+}
+function cajaDatosLeer_(k) {
   const pagos = leerTabla_(hojaPagoProv_()).filter(r => r['ID']).reverse().slice(0, 150).map(r => ({
     id: r['ID'], por: r['Solicitado por'], tipo: r['Tipo'] || 'Proveedor', fecha: fmtFecha_(r['Fecha solicitud'], true), proveedor: r['Proveedor'], correo: r['Correo proveedor'], concepto: r['Concepto'],
     importe: Number(r['Importe']) || 0, limite: fmtFecha_(r['Fecha límite']), adjunto: !!r['Adjunto'], estado: r['Estado'],

@@ -62,10 +62,27 @@ function validarPagosSantander_(remitentes, diag) {
   const log = x => { if (diag) diag.push(x); };
   const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("Confirmación de transferencia") newer_than:10d', 0, 40);
   if (!hilos.length) return 0;
-  const sh = hojaPagoProv_();
-  let n = 0;
-  hilos.forEach(h => h.getMessages().forEach(m => {
+  // Sin bloquear la app: solo los avisos nuevos (no leídos en otra pasada) y de confianza. Con diag se releen todos.
+  const vistos = diag ? [] : msgsVistos_(VISTOS_PAGOS_);
+  const nuevos = [];
+  GmailApp.getMessagesForThreads(hilos).forEach(ms => ms.forEach(m => {
+    if (vistos.indexOf(m.getId()) >= 0) return;
     if (!correoSantanderValido_(m, remitentes)) { log(m.getDate() + ' · ' + m.getFrom() + ' → no es de Santander ni de confianza'); return; }
+    nuevos.push(m);
+  }));
+  if (!nuevos.length) return 0;   // lo normal: nada nuevo
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return 0;
+  let sh = null, n = 0;
+  try {
+    sh = hojaPagoProv_();
+    nuevos.forEach(m => { if (tratar(m)) n++; vistos.push(m.getId()); });   // si falla, no se marca: se reintenta
+  } finally {
+    if (!diag) guardarMsgsVistos_(VISTOS_PAGOS_, vistos);
+    lock.releaseLock();
+  }
+  return n;
+
+  function tratar(m) {
     // Primero el texto; si de ahí no sale el importe, el HTML (Santander cambia el formato de sus avisos).
     let d = datosPagoSantander_(m.getPlainBody(), m.getDate());
     if (!(d.importe > 0)) d = datosPagoSantander_(m.getBody(), m.getDate());
@@ -119,9 +136,8 @@ function validarPagosSantander_(remitentes, diag) {
         .map(r => r['ID'] + ' [' + r['Estado'] + ', validado ' + (r['Validado banco'] instanceof Date) + ', solicitud ' + r['Fecha solicitud'] + ', pago ' + r['Fecha pago'] + ']');
       log('   → no encontré pago apuntado; creo ' + id + '. Filas con ese importe: ' + (mismos.join(' · ') || 'ninguna'));
     }
-    n++;
-  }));
-  return n;
+    return true;
+  }
 }
 
 /** Pagos apuntados por la cajera (sin validar, cerca de la fecha del banco) que juntos dan el importe de una transferencia:
