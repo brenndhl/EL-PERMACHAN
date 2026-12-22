@@ -667,7 +667,7 @@ function recordarComplementos() {
 
 const COL_CORTES = ['Fecha', 'Tarjeta débito', 'Tarjeta crédito', 'Tarjeta', 'Comisión Getnet', 'Neto tarjeta', 'Fondo inicial', 'Ventas totales',
   'Transferencias', 'Gastos en efectivo', 'Detalle gastos', 'Efectivo esperado', 'Efectivo contado', 'Diferencia', 'Notas', 'Foto', 'Registrado por', 'Registrado el',
-  'Llegó en Santander', 'Validado el'];
+  'Llegó en Santander', 'Validado el', 'Efectivo del día'];   // «Efectivo del día» solo se usa en el informe mensual de la contadora
 function hojaCortes_() { return asegurarCols_(hojaCon_('Cortes de caja', COL_CORTES), COL_CORTES); }
 function num_(v) {
   if (typeof v === 'number') return isFinite(v) ? Math.round(v * 100) / 100 : 0;
@@ -703,7 +703,7 @@ function corteFila_(r) {
 }
 
 /** Guarda (o corrige) el corte de un día.
- *  c = {fecha:'yyyy-mm-dd', debito, credito, fondo, ventas, transf, gastos, detalle, contado, notas, foto:{base64,tipo}} */
+ *  c = {fecha:'yyyy-mm-dd', debito, credito, efectivo (solo para el informe de la contadora), fondo, ventas, transf, gastos, detalle, contado, notas, foto:{base64,tipo}} */
 function cajaCorte(k, c) {
   if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
   c = c || {};
@@ -726,7 +726,8 @@ function cajaCorte(k, c) {
     const fila = { 'Fecha': new Date(clave + 'T12:00:00'), 'Tarjeta débito': v.deb, 'Tarjeta crédito': v.cred, 'Tarjeta': tarjeta, 'Comisión Getnet': comision,
       'Neto tarjeta': neto, 'Fondo inicial': v.fondo, 'Ventas totales': v.ventas || '', 'Transferencias': v.transf, 'Gastos en efectivo': v.gastos,
       'Detalle gastos': String(c.detalle || '').trim().slice(0, 300), 'Efectivo esperado': esperado, 'Efectivo contado': hayEfectivo ? v.contado : '',
-      'Diferencia': dif, 'Notas': String(c.notas || '').trim().slice(0, 300), 'Registrado por': quien, 'Registrado el': new Date() };
+      'Diferencia': dif, 'Notas': String(c.notas || '').trim().slice(0, 300), 'Registrado por': quien, 'Registrado el': new Date(),
+      'Efectivo del día': /\d/.test(String(c.efectivo == null ? '' : c.efectivo)) ? Math.max(0, num_(c.efectivo)) : '' };
     if (c.foto && c.foto.base64) fila['Foto'] = guardarArchivo_(c.foto, 'corte_' + clave);
     const vals = sh.getDataRange().getValues();
     let n = -1;

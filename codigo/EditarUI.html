@@ -54,7 +54,7 @@ window.EP_EDIT = (function () {
         '<button class="epe-mini" type="button" data-epe="cerrar">✕</button></div>';
       if (r.editar) h += '<div class="epe-grid">' + r.campos.map(campo).join('') + '</div><div class="epm-acc"><button class="epm-btn ok" type="button" data-epe="guardar">💾 Guardar cambios</button></div>';
       else if (r.porQue) h += '<div class="epm-msg err">' + esc(r.porQue) + '</div>';
-      else if (o.tipo === 'corte') h += '<div class="epm-meta" style="margin-top:6px">Para corregir un corte, vuelve a guardarlo con la misma fecha en «Corte»: se sustituye. Aquí puedes borrarlo si está repetido o mal.</div>';
+      if (r.editar && o.tipo === 'corte') h += '<div class="epm-meta" style="margin-top:6px">Si lo que está mal es la tarjeta, borra este corte y vuelve a guardarlo con la misma fecha.</div>';
       if (r.borrar) h += '<div class="epe-borrar"><label class="epm-lab">¿Está repetido o es un error? Bórralo</label><input class="epm-in" data-epe="motivo" placeholder="Motivo (opcional): repetido, importe mal…">' +
         '<div class="epm-acc"><button class="epm-btn no" type="button" data-epe="borrar">🗑 Borrar</button><span class="epm-meta" style="font-size:12px">Va a la Papelera: se puede recuperar.</span></div></div>';
       h += '<div data-epe="msg"></div></div>';

@@ -183,6 +183,17 @@
 </div>
 
 <div class="seccion" id="s-inffac">
+  <div class="card form"><b>📑 Informe mensual para Jovita</b>
+    <div class="meta">Todo lo que entró y salió en el mes, para la declaración. Se envía a las 12 de la noche del último día.</div>
+    <div id="im-estado"></div>
+    <label>Mes <input type="month" id="im-mes"></label>
+    <label>Efectivo total de ese mes (opcional) <input id="im-ef" inputmode="decimal" placeholder="Vacío = suma de los cortes"></label>
+    <div class="meta">Si aún no sabes el efectivo real, escribe por ejemplo 20%: se calcula sobre la tarjeta y sale como «estimado».</div>
+    <label>Con copia a (separa los correos con comas) <input id="im-cc" autocomplete="off" placeholder="correo1, correo2"></label>
+    <div class="acc"><button class="x-em" id="im-guardar">💾 Guardar</button><button class="x-em" id="im-pdf">⬇️ Ver PDF</button>
+      <button class="x-em" id="im-yo">✉️ Enviármelo a mí</button><button class="x-em" id="im-jov">📤 Enviar a Jovita ahora</button></div>
+    <div id="im-r"></div>
+  </div>
   <div class="filtros">
     <label>Desde <input type="date" id="if-d"></label><label>Hasta <input type="date" id="if-h"></label>
     <div class="tabs" style="margin:0;grid-column:1 / -1;width:100%">
@@ -452,6 +463,45 @@
   $('if-d').onchange = pintarInfFac; $('if-h').onchange = pintarInfFac;
   document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-if]'); if (b) atajoInforme(b.dataset.if); });
 
+  /* ===== Informe mensual para la contadora ===== */
+  function cargarInfMes() {
+    if (!$('im-mes').value) $('im-mes').value = isoF(new Date()).slice(0, 7);
+    var mes = $('im-mes').value;
+    run('panelInfMensual', [K, mes], function (r) {
+      if ($('im-mes').value !== mes) return;
+      $('im-ef').value = r.efectivo; $('im-cc').value = r.copias;
+      pintarActivo(r.activo);
+      $('im-r').innerHTML = r.enviado ? '<div class="aviso ok">El informe de ' + esc(r.titulo) + ' ya se envió.</div>' : '';
+    }, $('im-r'));
+  }
+  function pintarActivo(si) {
+    $('im-estado').innerHTML = '<div class="aviso ' + (si ? 'ok' : 'no') + '">' + (si ? '✅ Envío automático a Jovita activado.' : '⏸ A Jovita todavía no le llega: falta tu visto bueno. El informe del mes te llega solo a ti.') +
+      '</div><div class="acc"><button class="' + (si ? 'x-no' : 'x-ok') + '" id="im-act">' + (si ? '⏸ Parar el envío automático' : '👍 Dar el visto bueno') + '</button></div>';
+    $('im-act').onclick = function () {
+      if (!confirm(si ? '¿Parar el envío automático a Jovita?' : '¿Enviar el informe a Jovita solo, cada fin de mes?')) return;
+      run('panelInfMensualActivar', [K, !si], function (r) { pintarActivo(r.activo); $('im-r').innerHTML = ''; }, $('im-r'));
+    };
+  }
+  // Guarda efectivo y copias y después hace lo que toque (ver, enviar…)
+  function guardarInfMes(b, luego) {
+    var mes = $('im-mes').value, z = $('im-r'); if (!mes) return;
+    b.disabled = true; setTimeout(function () { b.disabled = false; }, 15000);
+    z.innerHTML = '<div class="meta">Un momento…</div>';
+    run('panelInfMensualCopias', [K, $('im-cc').value], function (c) { $('im-cc').value = c.copias;
+      run('panelInfMensualEfectivo', [K, mes, $('im-ef').value], function (r) { $('im-ef').value = r.efectivo; luego(mes, z, function () { b.disabled = false; }); }, z);
+    }, z);
+  }
+  $('im-mes').onchange = cargarInfMes;
+  $('im-guardar').onclick = function () { guardarInfMes(this, function (mes, z, fin) { fin(); z.innerHTML = '<div class="aviso ok">Guardado.</div>'; }); };
+  $('im-pdf').onclick = function () { guardarInfMes(this, function (mes, z, fin) {
+    run('panelInfMensualPdf', [K, mes], function (x) { fin(); abrirArchivo({ base64: x.b64, tipo: 'application/pdf', nombre: x.nombre }, z); }, z); }); };
+  $('im-yo').onclick = function () { guardarInfMes(this, function (mes, z, fin) {
+    run('panelInfMensualEnviar', [K, mes, 'yo'], function (x) { fin(); z.innerHTML = '<div class="aviso ok">Enviado solo a ' + esc(x.para) + '.</div>'; }, z); }); };
+  $('im-jov').onclick = function () {
+    if (!confirm('¿Enviar ahora el informe de ' + $('im-mes').value + ' a Jovita' + ($('im-cc').value ? ', con copia a ' + $('im-cc').value : '') + '?')) return;
+    guardarInfMes(this, function (mes, z, fin) {
+      run('panelInfMensualEnviar', [K, mes, 'contadora'], function (x) { fin(); z.innerHTML = '<div class="aviso ok">Enviado a ' + esc(x.para) + '.</div>'; }, z); }); };
+
   /* ===== Corregir / borrar (editor común) y Papelera ===== */
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest ? ev.target.closest('[data-edit]') : null; if (!b || !window.EP_EDIT) return;
@@ -508,7 +558,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.seccion'), function (d) { d.classList.toggle('on', d.id === 's-' + s); });
     if (s === 'clientes') abrirClientes(); else if (s === 'coment') cargarComent(); else if (s === 'prov') cargarProv();
     else if (s === 'transf' || s === 'provs' || s === 'resp' || s === 'reserv') montarModulo(s);
-    else if (s === 'inffac' && !$('if-d').value) atajoInforme('mes');
+    else if (s === 'inffac') { cargarInfMes(); if (!$('if-d').value) atajoInforme('mes'); }
     else if (s === 'web') cargarWeb();
     else if (s === 'papelera') cargarPapelera();
   }
@@ -1064,10 +1114,11 @@
   $('nv-corte').onclick = function () {
     var hoy = DATOS && DATOS.hoy || '';
     $('nv-form').innerHTML = '<div class="card form"><b>Corte del día</b><label>Fecha</label><input id="nc-f" type="date" value="' + esc(hoy) + '">' +
-      '<div class="dos"><div><label>Tarjeta débito ($)</label><input id="nc-d" inputmode="decimal"></div><div><label>Tarjeta crédito ($)</label><input id="nc-c" inputmode="decimal"></div></div>' +
+      '<div class="dos"><div><label>Tarjeta crédito ($)</label><input id="nc-c" inputmode="decimal"></div><div><label>Tarjeta débito ($)</label><input id="nc-d" inputmode="decimal"></div></div>' +
+      '<label>Efectivo que entró ($) · solo para el informe de Jovita</label><input id="nc-e" inputmode="decimal">' +
       '<label>Notas (opcional)</label><input id="nc-n"><div class="acc"><button class="x-ok" id="nc-ok">Guardar corte</button><button class="x-re" onclick="document.getElementById(\'nv-form\').innerHTML=\'\'">Cancelar</button></div><div id="nc-r"></div></div>';
     $('nc-ok').onclick = function () {
-      run('cajaCorte', [K, { fecha: $('nc-f').value, debito: $('nc-d').value, credito: $('nc-c').value, notas: $('nc-n').value }],
+      run('cajaCorte', [K, { fecha: $('nc-f').value, debito: $('nc-d').value, credito: $('nc-c').value, efectivo: $('nc-e').value, notas: $('nc-n').value }],
         function (r) { $('nv-form').innerHTML = '<div class="aviso ok">Corte guardado: llegan ' + mxn(r.neto) + ' (comisión ' + mxn(r.comision) + ').</div>'; PV = 'cortes'; cargarProv(); }, $('nc-r'));
     };
   };

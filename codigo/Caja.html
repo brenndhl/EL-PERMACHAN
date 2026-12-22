@@ -130,10 +130,12 @@
     </div>
     <div class="card">
       <h2>Corte del día</h2>
-      <p class="nota">Llénalo al cerrar con el cierre de la terminal Getnet. Si te equivocas, vuelve a guardarlo con la misma fecha y se corrige.</p>
+      <p class="nota">Llénalo al cerrar con el cierre de la terminal Getnet. Si te equivocas, usa «✏️ Corregir o borrar» en ese día, aquí abajo.</p>
       <label>Fecha</label><input id="c-fecha" type="date">
-      <div class="doble"><div><label>Tarjeta de débito ($)</label><input id="c-debito" inputmode="decimal" placeholder="0.00"></div>
-        <div><label>Tarjeta de crédito ($)</label><input id="c-credito" inputmode="decimal" placeholder="0.00"></div></div>
+      <div class="doble"><div><label>Tarjeta de crédito ($)</label><input id="c-credito" inputmode="decimal" placeholder="0.00"></div>
+        <div><label>Tarjeta de débito ($)</label><input id="c-debito" inputmode="decimal" placeholder="0.00"></div></div>
+      <label>Efectivo que entró ($)</label><input id="c-efectivo" inputmode="decimal" placeholder="0.00">
+      <div class="nota">Todo lo cobrado en efectivo ese día, sin contar el fondo de caja. Solo sirve para el informe del mes: no cambia ninguna otra cuenta.</div>
       <div class="calc" id="c-calc-t"></div>
       <details style="margin-top:12px"><summary style="font-weight:700;cursor:pointer">💵 Cuadrar también el efectivo (opcional)</summary>
         <div class="doble"><div><label>Fondo inicial ($)</label><input id="c-fondo" inputmode="decimal" placeholder="0.00"></div>
@@ -389,14 +391,15 @@
     fechaAlDia();
     leerArchivo($('c-foto'), function (foto) {
       if (foto === false) return msg('m-corte', 'El archivo pesa demasiado (máximo 8 MB).');
-      llamar('cajaCorte', [K, { fecha: $('c-fecha').value, debito: $('c-debito').value, credito: $('c-credito').value, fondo: $('c-fondo').value, ventas: $('c-ventas').value,
+      llamar('cajaCorte', [K, { fecha: $('c-fecha').value, debito: $('c-debito').value, credito: $('c-credito').value, efectivo: $('c-efectivo').value, fondo: $('c-fondo').value, ventas: $('c-ventas').value,
         transf: $('c-transf').value, gastos: $('c-gastos').value, detalle: $('c-detalle').value, contado: $('c-contado').value, notas: $('c-notas').value, foto: foto, cajera: cod() }],
         function (r) {
           var t = (r.corregido ? 'Corte corregido. ' : 'Corte guardado. ') + 'Llegan ' + mxn(r.neto) + ' a la cuenta (comisión ' + mxn(r.comision) + ').';
           if (r.pagos) t += ' Pagos a proveedores de ese día: −' + mxn(r.pagos) + '. Queda ' + mxn(r.neto - r.pagos) + '.';
           if (r.diferencia !== '') t += Math.abs(r.diferencia) < 0.5 ? ' El efectivo cuadra ✔' : (r.diferencia > 0 ? ' Sobran ' : ' Faltan ') + mxn(Math.abs(r.diferencia)) + ' en efectivo.';
+          if (!$('c-efectivo').value.trim()) t += ' No pusiste el efectivo: añádelo en «✏️ Corregir o borrar», en ese día.';
           msg('m-corte', t, 'ok');
-          ['c-debito', 'c-credito', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); TRANSF_AUTO = true; FECHA_MANUAL = false; $('c-fecha').value = hoyTxt(); calcular(); cargar();
+          ['c-debito', 'c-credito', 'c-efectivo', 'c-fondo', 'c-ventas', 'c-transf', 'c-gastos', 'c-detalle', 'c-contado', 'c-notas', 'c-foto'].forEach(function (id) { $(id).value = ''; }); TRANSF_AUTO = true; FECHA_MANUAL = false; $('c-fecha').value = hoyTxt(); calcular(); cargar();
         }, function (e) { msg('m-corte', e); }, btn);
     });
   };
