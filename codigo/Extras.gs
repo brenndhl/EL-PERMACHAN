@@ -931,7 +931,7 @@ function panelPagoTipo(k, id, tipo) {
 /** Informe de la cuenta de la tarjeta. f = {desde, hasta} ('yyyy-mm-dd', opcionales): sin fechas, desde el saldo inicial hasta hoy.
  *  El «Dinero en la tarjeta» siempre es el total acumulado; las tablas y el resumen del periodo usan solo las fechas elegidas. */
 function informeCaja(k, f) {
-  if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };   // también lo ve la cajera (app de caja)
   correccionesCaja_();
   const s = saldoTarjeta_(), hoy = ymd_(new Date());
   f = f || {};
