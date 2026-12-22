@@ -1087,6 +1087,33 @@ function cajaEntrar(k, codigo) {
   return { ok: true, nombre: c.nombre };
 }
 
+/** La cajera cierra su sesión en el móvil (queda apuntado en la actividad). */
+function cajaSalir(k, codigo) {
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  const c = cajeraPorCodigo_(codigo);
+  if (c) actividad_(c.nombre, 'Cerró sesión', '');
+  return { ok: true };
+}
+
+/** «Mi perfil» en la app de caja: quién está, si ya está el corte de hoy, qué hizo hoy y sus últimos cortes. */
+function cajaPerfil(k, codigo) {
+  if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
+  const c = cajeraPorCodigo_(codigo);
+  if (!c && !esDuena_(k)) return { ok: false, cajera: false, error: 'Escribe tu código de cajera.' };
+  const nombre = c ? c.nombre : 'Administración', hoy = ymd_(new Date());
+  const hora = d => Utilities.formatDate(d, Session.getScriptTimeZone(), 'HH:mm');
+  const deHoy = leerTabla_(hojaActiv_()).filter(a => a['Cajera'] === nombre && a['Fecha'] instanceof Date && ymd_(a['Fecha']) === hoy);
+  const entradas = deHoy.filter(a => a['Acción'] === 'Entró en la app');
+  const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date);
+  const ch = cortes.filter(r => ymd_(r['Fecha']) === hoy)[0];
+  return { ok: true, nombre: nombre, entro: entradas.length ? hora(entradas[entradas.length - 1]['Fecha']) : '',
+    corteHoy: ch ? { por: String(ch['Registrado por'] || ''), mio: ch['Registrado por'] === nombre, hora: ch['Registrado el'] instanceof Date ? hora(ch['Registrado el']) : '', tarjeta: num_(ch['Tarjeta']) } : null,
+    hoy: deHoy.filter(a => ['Entró en la app', 'Cerró sesión'].indexOf(a['Acción']) < 0).reverse().slice(0, 30)
+      .map(a => ({ hora: hora(a['Fecha']), accion: a['Acción'], detalle: a['Detalle'] })),
+    misCortes: cortes.filter(r => r['Registrado por'] === nombre).sort((a, b) => b['Fecha'] - a['Fecha']).slice(0, 7)
+      .map(r => ({ fecha: fmtFecha_(r['Fecha']), tarjeta: num_(r['Tarjeta']) })) };
+}
+
 /** Panel: cajeras, qué ha hecho cada una (últimos 30 días) y actividad reciente. */
 function panelCajeras(k) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };

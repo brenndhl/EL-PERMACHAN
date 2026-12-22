@@ -66,19 +66,36 @@
   .barras .b { height:9px; border-radius:5px; margin:1px 0; min-width:2px; } .barras .bi { background:#1f7a3a; } .barras .bo { background:#b3261e; }
   @media (max-width:600px) { .hero { grid-template-columns:1fr 1fr; gap:8px; } .hero .hk { padding:10px 11px; } .hero .hk .n { font-size:20px; } .hero .hk .t { font-size:12.5px; } .hero .hk .s { font-size:11px; } }
   .chips { display:flex; flex-wrap:wrap; gap:6px; } .chips button { border:1px solid #cfc6b8; background:#fff; border-radius:18px; padding:7px 12px; font-size:14px; font-weight:700; color:#7a5232; } .chips button.on { background:var(--madera); color:#fff; border-color:var(--madera); }
+  #b-perfil { display:none; flex:none; background:rgba(255,255,255,.15); color:#fff; border:0; border-radius:22px; padding:8px 14px; font-size:14px; font-weight:700; cursor:pointer; }
+  #perfil { display:none; position:fixed; inset:0; background:#f5f1ea; z-index:8; overflow-y:auto; }
+  #perfil .pf { max-width:560px; margin:0 auto; padding:14px; }
+  .pf-ini { flex:none; width:58px; height:58px; border-radius:50%; background:var(--madera); color:#fff; font-size:26px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .pf-corte { border-radius:14px; padding:16px; margin-bottom:12px; font-size:15px; } .pf-corte b { display:block; font-size:19px; margin-bottom:2px; }
+  .pf-corte.si { background:#e5f4ea; color:var(--ok); } .pf-corte.no { background:#fff2cc; color:#7a5b00; }
   .ped { width:100%; border-collapse:collapse; font-size:15px; } .ped td { padding:6px 4px; border-bottom:1px solid #eee; }
 </style>
 </head>
 <body>
 <header><img src="https://brenndhl.github.io/EL-PERMACHAN/logo-256.png" alt=""><div style="flex:1"><b>Caja</b><div class="nota" style="color:#cbbfa8" id="quien">Pagos, transferencias, pedidos y corte</div></div>
-  <button id="b-salir" style="display:none;background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:8px 10px;font-size:14px">Cambiar</button></header>
+  <button id="b-perfil">👤 Mi perfil</button></header>
 <div id="login" style="display:none;position:fixed;inset:0;background:#f5f1ea;z-index:9;padding:12vh 16px 0">
   <div class="card" style="max-width:420px;margin:0 auto;text-align:center">
-    <h2>¿Quién eres?</h2><p class="nota">Escribe tu código de cajera (4 cifras). Te lo da Brenda. Solo hace falta una vez en este móvil.</p>
+    <h2>¿Quién eres?</h2><p class="nota">Escribe tu código de cajera (4 cifras). Te lo da Brenda. La sesión queda abierta hasta que la cierres en «Mi perfil».</p>
     <input id="l-cod" inputmode="numeric" maxlength="6" style="font-size:28px;letter-spacing:8px;text-align:center" placeholder="••••">
-    <button class="grande" id="b-entrar">Entrar</button><div id="m-login"></div>
+    <button class="grande" id="b-entrar">Entrar</button><button class="grande sec" id="b-cancelar" style="display:none">Cancelar</button><div id="m-login"></div>
   </div>
 </div>
+<div id="perfil"><div class="pf">
+  <button class="grande sec" id="pf-volver" style="margin:0 0 12px">← Volver a la caja</button>
+  <div class="card" style="display:flex;gap:14px;align-items:center"><div class="pf-ini" id="pf-ini"></div><div style="min-width:0"><h2 id="pf-nombre" style="margin:0;font-size:22px"></h2><div class="nota" id="pf-entro"></div></div></div>
+  <div id="pf-datos"></div>
+  <div class="card" id="pf-sesion"><h2>Sesión</h2>
+    <button class="grande sec" id="b-cambiar">🔄 Entrar con otra cajera</button>
+    <button class="grande" id="b-salir" style="background:var(--err);color:#fff">Cerrar sesión</button>
+    <div id="pf-seguro" style="display:none"><div class="msg err">Todavía no está el corte de hoy. ¿Cierras sesión de todos modos?</div>
+      <button class="grande" id="pf-hacer">🧮 Hacer el corte</button><button class="grande sec" id="pf-salir-ya">Cerrar sesión sin corte</button></div>
+  </div>
+</div></div>
 <div id="aviso-corte">⏰ Ya son las 5: haz el corte de hoy. Toca aquí.</div>
 <div class="tabs"><button class="on" data-t="pagos">💸<br>Pagos</button><button data-t="transf">📲<br>Transferencias</button><button data-t="pedidos">📦<br>Pedidos</button><button data-t="corte">🧮<br>Corte</button><button data-t="inf">💳<br>Tarjeta</button><button data-t="prov">🚚<br>Proveedores</button><button data-t="rfc">🔎<br>RFC</button><button data-t="reserv">📅<br>Reservas</button><button data-t="resp">💬<br>Respuestas</button></div>
 <main>
@@ -484,17 +501,51 @@
     }, function (e) { msg('m-rfc', e); }, this);
   };
   $('r-rfc').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('b-rfc').click(); });
-  function salir() { CAJERA = null; try { localStorage.removeItem('ep_cajera'); } catch (e) {} $('login').style.display = 'block'; $('b-salir').style.display = 'none'; $('l-cod').value = ''; }
-  function entrado() { $('login').style.display = 'none'; $('quien').textContent = '👤 ' + CAJERA.nombre; $('b-salir').style.display = ''; }
-  $('b-salir').onclick = salir;
+  function pedirCodigo(cancelable) { $('login').style.display = 'block'; $('b-cancelar').style.display = cancelable ? '' : 'none'; $('l-cod').value = ''; msg('m-login', ''); }
+  function salir() { CAJERA = null; try { localStorage.removeItem('ep_cajera'); } catch (e) {} cerrarPerfil(); $('b-perfil').style.display = 'none'; $('quien').textContent = ''; pedirCodigo(false); }
+  function entrado() { $('login').style.display = 'none'; $('quien').textContent = '👤 ' + CAJERA.nombre; $('b-perfil').style.display = 'block'; }
   $('b-entrar').onclick = function () {
     var c = $('l-cod').value.replace(/\D/g, '');
-    llamar('cajaEntrar', [K, c], function (r) { CAJERA = { codigo: c, nombre: r.nombre }; try { localStorage.setItem('ep_cajera', JSON.stringify(CAJERA)); } catch (e) {} entrado(); },
+    llamar('cajaEntrar', [K, c], function (r) { CAJERA = { codigo: c, nombre: r.nombre }; try { localStorage.setItem('ep_cajera', JSON.stringify(CAJERA)); } catch (e) {} cerrarPerfil(); entrado(); cargar(); },
       function (e) { msg('m-login', e); }, this);
   };
+  $('b-cancelar').onclick = function () { $('login').style.display = 'none'; };
+
+  // Mi perfil: quién está, si ya está el corte de hoy, lo que hizo hoy, cerrar sesión o entrar con otra cajera
+  function cerrarPerfil() { $('perfil').style.display = 'none'; document.body.style.overflowY = ''; }
+  function irACorte() { cerrarPerfil(); document.querySelector('.tabs button[data-t=corte]').click(); window.scrollTo(0, 0); }
+  function abrirPerfil() {
+    var de = CAJERA; if (!de) return;
+    $('perfil').style.display = 'block'; $('perfil').scrollTop = 0; document.body.style.overflowY = 'hidden';
+    $('pf-nombre').textContent = de.nombre; $('pf-ini').textContent = String(de.nombre).trim().charAt(0).toUpperCase(); $('pf-entro').textContent = '';
+    $('pf-seguro').style.display = 'none'; $('pf-sesion').style.display = ES_ADMIN ? 'none' : '';
+    $('pf-datos').innerHTML = '<div class="card nota">Cargando…</div>';
+    llamar('cajaPerfil', [K, cod()], function (r) {
+      if (CAJERA !== de) return;   // ya entró otra cajera mientras cargaba
+      if (D) { D.corteHoy = !!r.corteHoy; revisarHora(); }
+      $('pf-entro').textContent = r.entro ? 'Entró hoy a las ' + r.entro : '';
+      var c = r.corteHoy;
+      var h = c ? '<div class="pf-corte si"><b>✅ El corte de hoy ya está hecho</b>' + (c.mio ? 'Lo hiciste tú' : 'Lo hizo ' + esc(c.por || 'otra persona')) + (c.hora ? ' a las ' + esc(c.hora) : '') + ' · tarjeta ' + mxn(c.tarjeta) + '</div>'
+        : '<div class="pf-corte no"><b>⏳ Falta el corte de hoy</b>Hazlo al cerrar, con el cierre de la terminal.<button class="grande" data-pf-corte>🧮 Hacer el corte</button></div>';
+      h += '<div class="card"><h2>Lo que hiciste hoy</h2>' + (r.hoy.length ? r.hoy.map(function (a) {
+        return '<div class="fila"><div style="min-width:0;overflow-wrap:anywhere"><b>' + esc(a.accion) + '</b><div class="meta">' + esc(a.detalle) + '</div></div><span class="meta">' + esc(a.hora) + '</span></div>'; }).join('')
+        : '<p class="nota">Todavía no has apuntado nada hoy.</p>') + '</div>';
+      h += '<div class="card"><h2>Tus últimos cortes</h2>' + (r.misCortes.length ? r.misCortes.map(function (x) {
+        return '<div class="fila"><b>' + esc(x.fecha) + '</b><span>tarjeta ' + mxn(x.tarjeta) + '</span></div>'; }).join('') : '<p class="nota">Todavía no has hecho ningún corte.</p>') + '</div>';
+      $('pf-datos').innerHTML = h;
+      var b = document.querySelector('[data-pf-corte]'); if (b) b.onclick = irACorte;
+    }, function (e) { if (CAJERA === de) $('pf-datos').innerHTML = '<div class="msg err" style="margin-bottom:12px">' + esc(e) + '</div>'; });
+  }
+  function cerrarSesion() { llamar('cajaSalir', [K, cod()], function () {}, function () {}); salir(); }
+  $('b-perfil').onclick = abrirPerfil;
+  $('pf-volver').onclick = cerrarPerfil;
+  $('pf-hacer').onclick = irACorte;
+  $('b-cambiar').onclick = function () { pedirCodigo(true); };
+  $('b-salir').onclick = function () { if (D && !D.corteHoy) $('pf-seguro').style.display = 'block'; else cerrarSesion(); };
+  $('pf-salir-ya').onclick = cerrarSesion;
   $('l-cod').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('b-entrar').click(); });
   var ES_ADMIN = <?= esDuena_(clave) ?>;
-  if (ES_ADMIN) { CAJERA = { codigo: '', nombre: 'Brenda (administración)' }; entrado(); $('b-salir').style.display = 'none'; }
+  if (ES_ADMIN) { CAJERA = { codigo: '', nombre: 'Brenda (administración)' }; entrado(); }
   else if (CAJERA) entrado(); else salir();
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest ? ev.target.closest('[data-edit]') : null; if (!b || !window.EP_EDIT) return;
