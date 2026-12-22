@@ -176,7 +176,7 @@ function revisarFacturasProveedores() {
     const etq = GmailApp.getUserLabelByName(ETQ_FACT_REV_) || GmailApp.createLabel(ETQ_FACT_REV_);
     const sh = hojaFactProv_();
     const uuids = {}, msgs = {};
-    leerTabla_(sh).forEach(r => { if (r['UUID']) uuids[String(r['UUID'])] = true; if (r['Mensaje ID']) msgs[String(r['Mensaje ID'])] = true; });
+    leerTabla_(sh).forEach(r => { if (r['UUID'] && r['Estado'] !== EST_PAPEL_) uuids[String(r['UUID'])] = true; if (r['Mensaje ID']) msgs[String(r['Mensaje ID'])] = true; });
     const propios = correosPropios_();
     const vistos = hilosSinFactProv_();
     // Sin lo que manda la propia app (from:me) ni las facturas a clientes de la contadora (Fact_Clientes).
@@ -216,7 +216,7 @@ function revisarFacturasProveedores() {
               'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | '), 'Llegó a': cuentaDeLlegada_(m) });
             if (d.uuid) uuids[d.uuid] = true;
             msgs[m.getId()] = true;
-            try { cerrarPdfSinXml_(sh, idFP); } catch (e) { Logger.log(e); }
+            try { cerrarPdfSinXml_(sh, idFP); cerrarPapel_(sh, d.uuid, idFP); } catch (e) { Logger.log(e); }
           });
         });
         if (deProv) h.addLabel(etq); else anotarHiloSinFactProv_(h.getId());
@@ -331,7 +331,7 @@ function avisarDuenaFacturasProv_() {
     const p = pagos[String(r['ID'])];
     const cuadra = p ? (p.varios ? '✔ suma de ' + p.varios + ' pagos (' + p.id + ')' : p.compartido ? '✔ un pago (' + p.id + ') cubre ' + p.compartido + ' facturas' : '✔ pago ' + p.id) + (p.pagado ? '' : ' — aún pendiente')
       : '⚠️ no cuadra con ningún pago';
-    const est = String(r['Estado']) === 'Correcta' ? 'Correcta → a Jovita' : 'Con errores → reclamación';
+    const est = String(r['Estado']) === 'Correcta' ? 'Correcta → a Jovita' : String(r['Estado']) === EST_PAPEL_ ? 'En papel → falta el XML' : 'Con errores → reclamación';
     return '<tr><td>' + esc_(r['Proveedor']) + '</td><td>' + esc_(r['Folio'] || '') + '</td><td align="right">' + m(r['Total']) + '</td><td>' + esc_(est) + '</td><td>' + esc_(cuadra) + '</td></tr>';
   });
   enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), 'Facturas de proveedores de hoy: ' + filas.length + ' — ¿cuadran con los pagos?',

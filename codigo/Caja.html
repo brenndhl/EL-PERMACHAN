@@ -98,6 +98,15 @@
       <button class="grande" id="b-pago">Enviar a Brenda</button>
       <div id="m-pago"></div>
     </div>
+    <div class="card">
+      <h2>🧾 Factura en papel</h2>
+      <p class="nota">Si el proveedor solo te deja la factura impresa, toma una foto de cerca del <b>código QR</b>. La app la comprueba con el SAT y se la manda a Brenda.</p>
+      <label>Foto del QR</label><input id="q-foto" type="file" accept="image/*">
+      <div id="q-leido"></div>
+      <label>Proveedor</label><select id="q-prov"><option value="">— Elige el proveedor —</option></select>
+      <button class="grande" id="b-qr" disabled>Enviar factura</button>
+      <div id="m-qr"></div>
+    </div>
     <div class="card"><h2>Pagos</h2><div id="l-pagos" class="nota">Cargando…</div></div>
   </section>
 
@@ -251,6 +260,9 @@
       var selAntes = $('p-provsel').value;
       $('p-provsel').innerHTML = '<option value="">— Elige el proveedor —</option>' + (r.provLista || []).map(function (p) { return '<option value="' + esc(p[0]) + '">' + esc(p[2] || p[0]) + '</option>'; }).join('') +
         '<option value="__otro">Otro (escribir cuál)…</option>';
+      var qAntes = $('q-prov').value;
+      $('q-prov').innerHTML = '<option value="">— Elige el proveedor —</option>' + (r.provLista || []).map(function (p) { return '<option value="' + esc(p[0]) + '">' + esc(p[2] || p[0]) + '</option>'; }).join('');
+      $('q-prov').value = qAntes; if ($('q-prov').value !== qAntes) $('q-prov').value = '';
       $('p-provsel').value = selAntes; if ($('p-provsel').value !== selAntes) $('p-provsel').value = '';
       $('dl-prov').innerHTML = r.proveedores.map(function (p) { return '<option value="' + esc(p[0]) + '">'; }).join('');
       var pend = r.pagos.filter(function (p) { return p.estado !== 'Pagado'; }), hechos = r.pagos.filter(function (p) { return p.estado === 'Pagado'; });
@@ -314,6 +326,61 @@
     if (f.size > 8 * 1024 * 1024) return cb(false);
     var rd = new FileReader(); rd.onload = function () { cb({ base64: String(rd.result).split(',')[1], tipo: f.type || 'application/pdf' }); }; rd.readAsDataURL(f);
   }
+  /* ===== Factura en papel: se lee el QR de la foto en el propio teléfono ===== */
+  var QR = null;   // {qr, foto}
+  function lienzo(img, max, corte) {   // corte: parte central de la foto (1 = entera)
+    var w = img.naturalWidth * corte, h = img.naturalHeight * corte, e = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * e)); c.height = Math.max(1, Math.round(h * e));
+    var x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2, w, h, 0, 0, c.width, c.height);
+    return c;
+  }
+  function conJsQR(ok, mal) {
+    if (window.jsQR) return ok();
+    var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; s.crossOrigin = 'anonymous';
+    s.integrity = 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx'; s.onload = ok; s.onerror = mal; document.head.appendChild(s);
+  }
+  function leerQR(img, cb) {   // cb(texto) o cb('')
+    var lento = function () {
+      conJsQR(function () {
+        var pruebas = [[1600, 1], [1000, 1], [2400, 1], [1400, 0.6], [700, 1]], i = 0;
+        (function otra() {
+          if (i >= pruebas.length) return cb('');
+          var c = lienzo(img, pruebas[i][0], pruebas[i][1]), d = c.getContext('2d').getImageData(0, 0, c.width, c.height), r = window.jsQR(d.data, d.width, d.height);
+          i++; if (r && r.data) cb(r.data); else setTimeout(otra, 0);
+        })();
+      }, function () { cb(''); });
+    };
+    if (!('BarcodeDetector' in window)) return lento();
+    try { new BarcodeDetector({ formats: ['qr_code'] }).detect(lienzo(img, 2400, 1)).then(function (l) { if (l.length && l[0].rawValue) cb(l[0].rawValue); else lento(); }, lento); } catch (e) { lento(); }
+  }
+  $('q-foto').onchange = function () {
+    var f = this.files[0], z = $('q-leido'); QR = null; $('b-qr').disabled = true; z.innerHTML = ''; msg('m-qr', '');
+    if (!f) return;
+    z.innerHTML = '<p class="nota">Leyendo el QR…</p>';
+    var img = new Image(), u = URL.createObjectURL(f), input = this;
+    img.onerror = function () { URL.revokeObjectURL(u); z.innerHTML = '<div class="msg err">No se puede abrir esa foto. Prueba con otra.</div>'; };
+    img.onload = function () {
+      leerQR(img, function (t) {
+        URL.revokeObjectURL(u); if (input.files[0] !== f) return;
+        if (!t) { z.innerHTML = '<div class="msg err">No se lee el QR. Toma la foto más de cerca, con luz y sin que se mueva, y que se vea el cuadro entero.</div>'; return; }
+        var m = /[?&]tt=0*([\d.]+)/i.exec(t), r = /[?&]re=([^&]+)/i.exec(t);
+        if (!/[?&]id=[0-9a-f-]{36}/i.test(t) || !m || !r) { z.innerHTML = '<div class="msg err">Ese QR no es de una factura del SAT. Si el papel no trae «Folio fiscal», es solo una nota.</div>'; return; }
+        QR = { qr: t, foto: { base64: lienzo(img, 1600, 1).toDataURL('image/jpeg', 0.85).split(',')[1], tipo: 'image/jpeg' } };
+        z.innerHTML = '<div class="msg ok">QR leído ✔ Total ' + mxn(Number(m[1])) + ' · RFC ' + esc(decodeURIComponent(r[1])) + '</div>'; $('b-qr').disabled = false;
+      });
+    };
+    img.src = u;
+  };
+  $('b-qr').onclick = function () {
+    if (!QR) return; msg('m-qr', '');
+    llamar('cajaFacturaPapel', [K, { qr: QR.qr, foto: QR.foto, proveedor: $('q-prov').value, cajera: cod() }], function (r) {
+      msg('m-qr', 'Listo: factura de ' + r.proveedor + ' por ' + mxn(r.total) + '. ' + (r.sat === 'Vigente' ? 'El SAT dice que es válida ✔' : r.sat === 'No Encontrado' ? 'El SAT todavía no la encuentra.' : 'No se pudo comprobar con el SAT.') +
+        (r.correo ? ' Se la mandamos a Brenda.' : ' Quedó guardada, pero el correo a Brenda no salió: avísale.'), 'ok');
+      QR = null; $('q-foto').value = ''; $('q-prov').value = ''; $('q-leido').innerHTML = ''; $('b-qr').disabled = true;
+    }, function (e) { msg('m-qr', e); }, this);
+  };
+
   $('b-pago').onclick = function () {
     var btn = this; msg('m-pago', '');
     leerArchivo($('p-adj'), function (adj) {
