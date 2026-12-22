@@ -95,6 +95,7 @@ const CORR_CAJA_20261214_ = 'CORR_CAJA_20261214';
 function correccionesCaja_() {
   try { correccionCaja20261209_(); } catch (err) { Logger.log(err); }
   try { correccionCaja20261214_(); } catch (err) { Logger.log(err); }
+  try { correccionCorte20261210_(); } catch (err) { Logger.log(err); }
 }
 
 function correccionCaja20261214_() {
@@ -194,5 +195,42 @@ function correccionCaja20261214_() {
     actividad_('Administración', 'Corrección caja Santander 14/12', log.join(' | '));
     try { enviarCorreo_(CORREO_CONTACTO_APPS_, 'Caja cuadrada con Santander (14/12)', '<ul>' + log.map(l => '<li>' + esc_(l) + '</li>').join('') + '</ul>'); } catch (err) { Logger.log(err); }
     return log.join('\n');
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Corrección única del 22/12/2026: el corte del 10/12 se guardó con los importes del 11/12.
+ * Lo real, igual que lo que depositó Getnet: débito 4,457.33 y crédito 9,282.05 (total 13,739.38).
+ * «Llegó en Santander» ya estaba bien (se validó con el banco el 14/12) y no se toca: el saldo no cambia.
+ * --------------------------------------------------------------------------------------------- */
+const CORR_CORTE_20261210_ = 'CORR_CORTE_20261210';
+
+function correccionCorte20261210_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(CORR_CORTE_20261210_)) return 'Ya aplicada';
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return 'Ocupado';
+  try {
+    if (props.getProperty(CORR_CORTE_20261210_)) return 'Ya aplicada';
+    const deb = 4457.33, cred = 9282.05, total = 13739.38, mal = 5949.89, com = 355.88;
+    const sh = hojaCortes_(), v = sh.getDataRange().getValues();
+    let msg = 'No encuentro el corte del 10/12: no se cambió nada.';
+    for (let i = 1; i < v.length; i++) {
+      if (!(v[i][0] instanceof Date) || ymd_(v[i][0]) !== '2026-12-10') continue;
+      const c = corteFila_(objeto_(COL_CORTES, v[i]));
+      if (Math.abs(c.tarjeta - mal) > 0.01) { msg = 'El corte del 10/12 ya tenía otro importe ($' + c.tarjeta.toFixed(2) + '): no se cambió nada.'; break; }
+      const cambios = { 'Tarjeta débito': deb, 'Tarjeta crédito': cred, 'Tarjeta': total, 'Comisión Getnet': com, 'Neto tarjeta': r2_(total - com) };
+      if (c.ventas > 0) {
+        cambios['Efectivo esperado'] = r2_(c.fondo + c.ventas - total - c.transf - c.gastos);
+        if (c.contado !== null) cambios['Diferencia'] = r2_(c.contado - cambios['Efectivo esperado']);
+      }
+      actualizarFila_(sh, COL_CORTES, i + 1, cambios);
+      msg = 'Corte del 10/12 corregido: débito $4,457.33, crédito $9,282.05, total $13,739.38 (antes $' + c.tarjeta.toFixed(2) + ', que era lo del 11/12).';
+      break;
+    }
+    props.setProperty(CORR_CORTE_20261210_, new Date().toISOString() + ' · ' + msg);
+    actividad_('Administración', 'Corrección corte 10/12', msg);
+    try { enviarCorreo_(CORREO_CONTACTO_APPS_, 'Corte del 10/12 corregido', '<p>' + esc_(msg) + '</p>'); } catch (err) { Logger.log(err); }
+    return msg;
   } finally { lock.releaseLock(); }
 }
