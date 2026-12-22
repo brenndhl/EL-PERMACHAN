@@ -110,6 +110,7 @@
     <div class="card" style="background:#141110;color:#f3ead6">
       <div class="nota" style="color:#cbbfa8">💳 Dinero de tarjeta acumulado (ya sin comisión)</div>
       <div id="saldo" style="font-size:32px;font-weight:800;margin-top:4px">—</div>
+      <div class="nota" id="saldo-val" style="color:#f3ead6;margin-top:4px"></div>
       <div class="nota" id="saldo-mes" style="color:#cbbfa8"></div>
     </div>
     <div class="card">
@@ -225,7 +226,12 @@
       D.corteHoy = r.corteHoy; revisarHora();
       var cs = r.cortes || { lista: [] }, cl = cs.lista || [];
       if (cs.tasas) TASAS = cs.tasas;
-      if (cs.saldo) $('saldo').textContent = mxn(cs.saldo.total);
+      if (cs.saldo) {
+        $('saldo').textContent = mxn(cs.saldo.total);
+        var sv = cs.saldo, pc = sv.porValidarCortes || { n: 0, total: 0 }, pp = sv.porValidarPagos || { n: 0, total: 0 };
+        $('saldo-val').innerHTML = '✔ Validado con Santander: <b>' + mxn(sv.validado || 0) + '</b><br>⏳ Por validar: <b>' + ((sv.porValidar || 0) >= 0 ? '+' : '') + mxn(sv.porValidar || 0) + '</b>' +
+          ' <span style="opacity:.8">(' + pc.n + ' cortes +' + mxn(pc.total) + ' · ' + pp.n + ' pagos −' + mxn(pp.total) + ')</span>';
+      }
       if (cs.mes) $('saldo-mes').textContent = 'Este mes: cobrado con tarjeta ' + mxn(cs.mes.tarjeta) + ' · comisión Getnet ' + mxn(cs.mes.comision) + ' · llegan ' + mxn(cs.mes.neto) + ' · pagos a proveedores −' + mxn(cs.mes.pagos || 0);
       PAGOS_HOY = cs.pagosHoy || 0; PAGOS_HOY_DET = cs.pagosHoyDetalle || '';
       ponerTransf();
