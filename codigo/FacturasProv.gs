@@ -167,6 +167,7 @@ function cuentaDeLlegada_(m) {
 
 function revisarFacturasProveedores() {
   try { asegurarActivadorTransf_(); } catch (e) { Logger.log('Activador transferencias: ' + e); }
+  try { asegurarInformeContadora_(); } catch (e) { Logger.log('Informe mensual: ' + e); }
   try { ordenarEtiquetasCorreo(); } catch (e) { Logger.log('Etiquetas: ' + e); }
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {

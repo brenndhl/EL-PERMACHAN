@@ -912,12 +912,13 @@ function enviarRFCs_(email, clientes) {
     '<p>Estos son los RFC registrados con este correo:</p><ul>' + lista + '</ul><p>Si no lo has pedido tú, ignora este correo.</p>');
 }
 
-function enviarCorreo_(para, asunto, html, adjuntos) {
+function enviarCorreo_(para, asunto, html, adjuntos, cc) {
   const conf = cfg_();
   try {
     if (MailApp.getRemainingDailyQuota() < 1) { Logger.log('Sin cuota de correo: ' + asunto); return false; }
     const m = { to: para, subject: asunto, htmlBody: html, name: conf.NOMBRE_NEGOCIO, replyTo: conf.RESPONDER_A };
     if (adjuntos && adjuntos.length) m.attachments = adjuntos;
+    if (cc) m.cc = cc;
     MailApp.sendEmail(m);
     return true;
   } catch (err) {
