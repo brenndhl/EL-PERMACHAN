@@ -1107,6 +1107,7 @@ function cajaPerfil(k, codigo) {
   const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date);
   const ch = cortes.filter(r => ymd_(r['Fecha']) === hoy)[0];
   return { ok: true, nombre: nombre, entro: entradas.length ? hora(entradas[entradas.length - 1]['Fecha']) : '',
+    cerradoHoy: diaCerrado_(hoy),
     corteHoy: ch ? { por: String(ch['Registrado por'] || ''), mio: ch['Registrado por'] === nombre, hora: ch['Registrado el'] instanceof Date ? hora(ch['Registrado el']) : '', tarjeta: num_(ch['Tarjeta']) } : null,
     hoy: deHoy.filter(a => ['Entró en la app', 'Cerró sesión'].indexOf(a['Acción']) < 0).reverse().slice(0, 30)
       .map(a => ({ hora: hora(a['Fecha']), accion: a['Acción'], detalle: a['Detalle'] })),

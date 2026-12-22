@@ -522,10 +522,11 @@
     $('pf-datos').innerHTML = '<div class="card nota">Cargando…</div>';
     llamar('cajaPerfil', [K, cod()], function (r) {
       if (CAJERA !== de) return;   // ya entró otra cajera mientras cargaba
-      if (D) { D.corteHoy = !!r.corteHoy; revisarHora(); }
+      if (D) { D.corteHoy = !!r.corteHoy || !!r.cerradoHoy; revisarHora(); }
       $('pf-entro').textContent = r.entro ? 'Entró hoy a las ' + r.entro : '';
       var c = r.corteHoy;
       var h = c ? '<div class="pf-corte si"><b>✅ El corte de hoy ya está hecho</b>' + (c.mio ? 'Lo hiciste tú' : 'Lo hizo ' + esc(c.por || 'otra persona')) + (c.hora ? ' a las ' + esc(c.hora) : '') + ' · tarjeta ' + mxn(c.tarjeta) + '</div>'
+        : r.cerradoHoy ? '<div class="pf-corte si"><b>Hoy está cerrado</b>No hace falta hacer el corte.</div>'
         : '<div class="pf-corte no"><b>⏳ Falta el corte de hoy</b>Hazlo al cerrar, con el cierre de la terminal.<button class="grande" data-pf-corte>🧮 Hacer el corte</button></div>';
       h += '<div class="card"><h2>Lo que hiciste hoy</h2>' + (r.hoy.length ? r.hoy.map(function (a) {
         return '<div class="fila"><div style="min-width:0;overflow-wrap:anywhere"><b>' + esc(a.accion) + '</b><div class="meta">' + esc(a.detalle) + '</div></div><span class="meta">' + esc(a.hora) + '</span></div>'; }).join('')
