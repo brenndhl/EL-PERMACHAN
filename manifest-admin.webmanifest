@@ -3,7 +3,7 @@
   "name": "Administración — El Permachan",
   "short_name": "EP Admin",
   "lang": "es",
-  "start_url": "./?app=admin",
+  "start_url": "./administracion.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

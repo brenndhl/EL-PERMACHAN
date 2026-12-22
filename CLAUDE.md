@@ -10,6 +10,7 @@ Prefiere hacer las cosas a solo explicarlas.
   Es la fuente de verdad: los cambios se hacen aquí, **nunca** en el editor de Apps Script (la siguiente subida los pisaría).
 - `index.html`, `admin.html`, `sw*.js`, `manifest*.webmanifest`, iconos — la PWA publicada con GitHub Pages (rama `main`, raíz).
   Abre la app web de Apps Script dentro de la PWA. Tres apps: clientes, caja (`?app=caja`) y administración (`?app=admin`).
+  `administracion.html` y `caja.html` se generan desde `index.html`: tras cambiarlo, ejecuta `node herramientas/paginas.mjs`. No los edites a mano.
 - `web/` — página pública del restaurante (menú, horario, reservas).
 - `herramientas/subir.mjs` — sube `codigo/` a Apps Script y actualiza la implementación (misma URL).
 - `Cliente.gs`, `Informe.gs`, `Panel.gs`, `MisFacturas.html`, `PanelAdmin.html` en la raíz son copias antiguas: no se usan.

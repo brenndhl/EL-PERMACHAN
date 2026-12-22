@@ -2,13 +2,15 @@
 
 Apps instalables (PWA) del sistema de facturas del Restaurante El Permachan.
 
-Una sola web (`index.html`) que funciona como **tres apps** según quién la abre:
+Una sola web (`index.html`, y sus copias generadas `administracion.html` y `caja.html`) que funciona como **tres apps** según quién la abre:
 
 - **Clientes** (sin clave): Pedir factura, Mis facturas y Ayuda. Se instala desde `./`.
-- **Caja** (clave de caja, enlace `#k=…&r=caja`): solo el área de caja. Se instala como "EP Caja" (`manifest-caja.webmanifest`, `./?app=caja`).
-- **Administración** (clave de administración, enlace `#k=…`): solo el panel completo. Se instala como "EP Admin" (`manifest-admin.webmanifest`, `./?app=admin`; `admin.html` redirige ahí).
+- **Caja** (clave de caja, enlace `#k=…&r=caja`): solo el área de caja. Se instala como "EP Caja" (`manifest-caja.webmanifest`, `./caja.html`).
+- **Administración** (clave de administración, enlace `#k=…`): solo el panel completo. Se instala como "EP Admin" (`manifest-admin.webmanifest`, `./administracion.html`; `./?app=admin` y `admin.html` redirigen ahí).
 
 Las claves **no** están en este repositorio: la app las recibe una vez por el enlace privado (o las pide) y las guarda solo en ese móvil. Para volver a la app de clientes en un móvil: abrir `./#salir`.
+
+`administracion.html` y `caja.html` no se editan a mano: se cambia `index.html` y se ejecuta `node herramientas/paginas.mjs`. Existen porque el iPhone y el iPad guardan en la pantalla de inicio lo que trae la página al cargar.
 
 Publicado con GitHub Pages (rama `main`, carpeta raíz).
 

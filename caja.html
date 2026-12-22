@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<!-- Generado desde index.html con herramientas/paginas.mjs: no editar a mano. -->
+<html lang="es" data-app="caja">
+<head>
+<meta charset="utf-8">
+<script>
+  // Cada app tiene su propia página (administracion.html, caja.html): el iPhone y el iPad guardan en la pantalla de
+  // inicio la dirección, el nombre y el icono que trae la página al cargar, y no siempre ven los cambios hechos después.
+  // Las dos páginas se generan desde esta con: node herramientas/paginas.mjs
+  var PAGINA = document.documentElement.getAttribute('data-app') || '', SALTO = '';
+  (function () {
+    if (PAGINA || /[?&]app=cliente/.test(location.search) || location.hash === '#salir') return;
+    var app = (location.search.match(/[?&]app=(admin|caja)/) || [])[1] || '';
+    try {
+      if (/[?&#]k=[A-Za-z0-9]/.test(location.hash)) app = /[&#]r=caja/.test(location.hash) ? 'caja' : 'admin';
+      else if (!app && localStorage.getItem('ep_clave')) app = localStorage.getItem('ep_rol') || 'admin';
+    } catch (e) {}
+    if (app) { SALTO = app === 'caja' ? 'caja.html' : 'administracion.html'; location.replace(SALTO + location.hash); }
+  })();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Caja — El Permachan</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2e6b3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EP Caja">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="manifest" id="manifiesto" href="manifest-caja.webmanifest">
+<link rel="icon" href="caja-192.png">
+<link rel="apple-touch-icon" href="caja-180.png">
+<style>
+  :root { --negro:#141110; --crema:#f3ead6; --madera:#a8774a; --nav:64px; }
+  html, body { margin:0; height:100%; background:#f5f1ea; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  .vista { position:fixed; left:0; right:0; top:env(safe-area-inset-top); bottom:calc(var(--nav) + env(safe-area-inset-bottom)); display:none; }
+  .vista.on { display:block; }
+  .vista iframe { width:100%; height:100%; border:0; background:#f5f1ea; }
+  nav { position:fixed; left:0; right:0; bottom:0; height:calc(var(--nav) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);
+    background:var(--negro); display:flex; border-top:2px solid var(--madera); z-index:5; }
+  nav button { flex:1; background:none; border:0; color:#b9ad97; font-size:12px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; cursor:pointer; }
+  nav button span { font-size:22px; line-height:1; }
+  nav button.on { color:var(--crema); }
+  nav button.on span { transform:scale(1.12); }
+  #b-admin { display:none; }
+  body.personal nav { display:none; }
+  body.personal .vista { bottom:env(safe-area-inset-bottom); }
+  body.personal #instalar { bottom:calc(env(safe-area-inset-bottom) + 12px); }
+  #splash { position:fixed; inset:0; background:var(--negro); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; z-index:10; transition:opacity .4s; color:var(--crema); }
+  #splash img { width:62vmin; max-width:300px; }
+  #splash small { opacity:.7; }
+  #instalar { position:fixed; left:12px; right:12px; bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 12px); display:none; background:var(--madera); color:#fff; border:0; border-radius:14px; padding:14px; font-size:16px; font-weight:700; z-index:6; box-shadow:0 4px 14px rgba(0,0,0,.3); }
+  #login { position:absolute; inset:0; display:none; align-items:flex-start; justify-content:center; padding:10vh 18px 0; background:#f5f1ea; }
+  #login .caja { width:100%; max-width:400px; background:#fff; border-radius:16px; padding:20px; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  #login input { width:100%; box-sizing:border-box; font-size:17px; padding:12px; border:1px solid #cfc6b8; border-radius:10px; margin:10px 0; }
+  #login button { width:100%; padding:14px; font-size:16px; font-weight:700; border:0; border-radius:12px; background:var(--negro); color:var(--crema); }
+  /* «¿No carga?»: si Google bloquea la página dentro de la app (móvil con varias cuentas de Google), se abre fuera, en una pestaña nueva */
+  .nocarga { position:absolute; right:10px; bottom:10px; display:none; align-items:center; gap:2px; background:rgba(20,17,16,.86); border-radius:999px; padding:2px 4px 2px 12px; z-index:3; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+  .nocarga.on { display:flex; }
+  .nocarga a { color:var(--crema); font-size:13px; font-weight:600; text-decoration:none; padding:7px 0; }
+  .nocarga button { background:none; border:0; color:#b9ad97; font-size:18px; line-height:1; padding:6px 8px; cursor:pointer; }
+  @supports (height:100dvh) { html, body { height:100dvh; } }
+  button { min-height:44px; }
+</style>
+</head>
+<body>
+<div id="splash"><img src="logo-256.png" alt="El Permachan"><small>Cargando…</small></div>
+
+<div class="vista" id="v-pedir"></div>
+<div class="vista" id="v-mis"></div>
+<div class="vista" id="v-ayuda"></div>
+<div class="vista" id="v-admin">
+  <div id="login"><div class="caja">
+    <h2 style="margin:0 0 6px">Administración</h2>
+    <p style="color:#6b625a;margin:0">Pega tu enlace o clave de acceso. Se guarda solo en este móvil.</p>
+    <input id="clave" autocomplete="off" placeholder="Clave de acceso">
+    <button id="b-entrar">Entrar</button>
+  </div></div>
+</div>
+
+<button id="instalar">📲 Instalar la app de El Permachan</button>
+
+<nav>
+  <button id="b-pedir" data-v="pedir"><span>🧾</span>Pedir factura</button>
+  <button id="b-mis" data-v="mis"><span>📂</span>Mis facturas</button>
+  <button id="b-ayuda" data-v="ayuda"><span>💬</span>Ayuda</button>
+  <button id="b-admin" data-v="admin"><span id="i-admin">🔒</span><b id="t-admin" style="font-weight:600">Administración</b></button>
+</nav>
+
+<script>
+  var EXEC = 'https://script.google.com/macros/s/AKfycbwhM2HebJoKMAueXn66luLed3XVVpFsgMWfH0P0aHFUUmvXursfEnXYI1NbM2L0etX3/exec';
+  function $(id) { return document.getElementById(id); }
+  function leer() { try { return localStorage.getItem('ep_clave') || ''; } catch (e) { return ''; } }
+  function guardar(k) { try { if (k) localStorage.setItem('ep_clave', k); else localStorage.removeItem('ep_clave'); } catch (e) {} }
+  function extraer(t) { var m = /[?&#]k=([A-Za-z0-9]+)/.exec(t) || /^([A-Za-z0-9]{20,})$/.exec(String(t).trim()); return m ? m[1] : ''; }
+
+  // Acceso de administración: se activa una vez con el enlace privado (#k=...) y queda en este móvil.
+  if (location.hash === '#salir') { guardar(''); history.replaceState(null, '', location.pathname); }
+  var deHash = SALTO ? '' : extraer(location.hash);
+  if (deHash) { guardar(deHash); try { localStorage.setItem('ep_rol', /[&#]r=caja/.test(location.hash) ? 'caja' : 'admin'); } catch (e) {} history.replaceState(null, '', location.pathname); }
+  function rol() { try { return localStorage.getItem('ep_rol') || 'admin'; } catch (e) { return 'admin'; } }
+  var CLAVE = leer();
+
+  // Uso de la app: un identificador anónimo por móvil (para saber cuántos la tienen; el nombre solo se ve al entrar en Mis facturas)
+  function disp() {
+    try { var d = localStorage.getItem('ep_disp'); if (!d) { d = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).toLowerCase(); localStorage.setItem('ep_disp', d); } return d; }
+    catch (e) { return ''; }
+  }
+  var DISP = disp();
+  var PLAT = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'iPhone' : /Android/i.test(navigator.userAgent) ? 'Android' : 'Ordenador';
+  function instalada() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function ping(inst) {
+    if (!DISP) return;
+    try { fetch(EXEC + '?ping=1&d=' + DISP + '&p=' + PLAT + '&inst=' + (inst ? 1 : 0), { mode: 'no-cors', credentials: 'omit' }); } catch (e) {}
+  }
+  // El aviso de uso se manda cuando la página ya ha cargado, para no competir con ella al abrir la app.
+  function pingInicio() { try { if (!sessionStorage.getItem('ep_ping')) { sessionStorage.setItem('ep_ping', '1'); ping(instalada()); } } catch (e) { ping(instalada()); } }
+  var pingHecho = false;
+  function pingTrasCarga() { if (pingHecho) return; pingHecho = true; setTimeout(pingInicio, 1500); }
+  setTimeout(pingTrasCarga, 8000);   // por si la página no llega a cargar
+  window.addEventListener('appinstalled', function () { ping(true); });
+  // Tres apps con la misma web: CLIENTE (sin clave: Pedir factura, Mis facturas, Ayuda),
+  // CAJA y ADMINISTRACIÓN (con clave: solo su panel, sin las pestañas de cliente).
+  var APP = PAGINA || (location.search.match(/[?&]app=(admin|caja)/) || [])[1] || '';
+  // ?app=cliente: ver la app de clientes aunque este móvil tenga guardada la clave de Caja o Administración (no la borra).
+  var VERCLI = /[?&]app=cliente/.test(location.search);
+  function personal(r) {
+    document.body.classList.add('personal');
+    $('manifiesto').href = r === 'caja' ? 'manifest-caja.webmanifest' : 'manifest-admin.webmanifest';
+    document.title = (r === 'caja' ? 'Caja' : 'Administración') + ' — El Permachan';
+    $('instalar').textContent = r === 'caja' ? '📲 Instalar la app de Caja' : '📲 Instalar la app de Administración';
+    $('login').querySelector('h2').textContent = r === 'caja' ? 'Caja' : 'Administración';
+  }
+  if (VERCLI) {} else if (APP) personal(APP); else if (CLAVE) personal(rol());
+
+  var cargadas = {};
+  function urlVista(v) { return v === 'pedir' ? EXEC : v === 'mis' ? EXEC + '?v=mis&d=' + DISP : v === 'ayuda' ? EXEC + '?v=ayuda' : EXEC + '?k=' + encodeURIComponent(CLAVE); }
+  function marco(v) {
+    if (cargadas[v]) return;
+    if (v === 'admin' && !CLAVE) { $('login').style.display = 'flex'; $('splash').style.display = 'none'; return; }
+    var cont = $('v-' + v);
+    Array.prototype.forEach.call(cont.querySelectorAll('iframe, .nocarga'), function (x) { x.remove(); });
+    var f = document.createElement('iframe');
+    f.title = v; f.allow = 'camera; clipboard-write';
+    f.src = urlVista(v);
+    f.onload = function () { pingTrasCarga(); var s = $('splash'); s.style.opacity = 0; setTimeout(function () { s.style.display = 'none'; }, 400); };
+    cont.appendChild(f); cargadas[v] = true;
+    // No se puede saber si Google ha bloqueado la página (es de otro dominio): a los 5 s se ofrece abrirla fuera de la app.
+    var nc = document.createElement('div'); nc.className = 'nocarga';
+    nc.innerHTML = '<a target="_blank" rel="noopener" title="Si se queda en blanco o dice «No se puede abrir el archivo», se abre fuera de la app">¿No carga? Toca aquí</a><button type="button" aria-label="Cerrar">×</button>';
+    nc.querySelector('a').href = urlVista(v);
+    nc.querySelector('button').onclick = function () { nc.classList.remove('on'); };
+    cont.appendChild(nc);
+    setTimeout(function () { nc.classList.add('on'); }, 5000);
+  }
+  function ir(v) {
+    ['pedir', 'mis', 'ayuda', 'admin'].forEach(function (x) { $('v-' + x).classList.toggle('on', x === v); $('b-' + x).classList.toggle('on', x === v); });
+    marco(v);
+    try { sessionStorage.setItem('ep_vista', v); } catch (e) {}
+  }
+  document.querySelector('nav').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) ir(b.dataset.v); });
+  $('b-entrar').onclick = function () {
+    var c = extraer($('clave').value); if (!c) return;
+    CLAVE = c; guardar(c); try { localStorage.setItem('ep_rol', APP === 'caja' || /[&#]r=caja/.test($('clave').value) ? 'caja' : 'admin'); } catch (e) {}
+    $('login').style.display = 'none'; personal(APP || rol()); cargadas.admin = false; ir('admin'); guiaIOS();
+  };
+  var inicio;
+  if (!VERCLI && (CLAVE || APP)) inicio = 'admin';   // personal: solo su panel
+  else {
+    inicio = (location.search.match(/[?&]v=(pedir|mis|ayuda)/) || [])[1] || '';
+    try { inicio = inicio || sessionStorage.getItem('ep_vista') || 'pedir'; } catch (e) { inicio = inicio || 'pedir'; }
+    if (inicio === 'admin') inicio = 'pedir';
+  }
+  if (!SALTO) ir(inicio);
+  setTimeout(function () { var s = $('splash'); if (s.style.display !== 'none') { s.style.opacity = 0; setTimeout(function () { s.style.display = 'none'; }, 400); } }, 6000);
+
+  // iPhone y iPad: la app de la pantalla de inicio no comparte datos con Safari, así que pide el acceso una vez.
+  // Este botón lo copia y explica los pasos (allí no existe el botón de instalar de Android).
+  function guiaIOS() {
+    var ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    try { if (localStorage.getItem('ep_guia_' + PAGINA)) return; } catch (e) {}
+    if (!ios || !PAGINA || !CLAVE || instalada()) return;
+    var b = $('instalar'); b.textContent = '📲 Poner en la pantalla de inicio'; b.style.display = 'block';
+    b.onclick = function () {
+      var pasos = function (copiado) {
+        alert((copiado ? 'Tu acceso ya está copiado.\n\n' : 'Ten a mano tu enlace de acceso.\n\n') +
+          '1. Toca Compartir y «Añadir a pantalla de inicio».\n2. Abre el icono nuevo.\n3. Pega tu acceso y toca Entrar. Solo se hace una vez.');
+        if (copiado) { b.style.display = 'none'; try { localStorage.setItem('ep_guia_' + PAGINA, '1'); } catch (e) {} }
+      };
+      try { navigator.clipboard.writeText(location.origin + location.pathname + '#k=' + CLAVE + (rol() === 'caja' ? '&r=caja' : '')).then(function () { pasos(true); }, function () { pasos(false); }); }
+      catch (e) { pasos(false); }
+    };
+  }
+  guiaIOS();
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  var aviso;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); aviso = e; var b = $('instalar'); b.style.display = 'block';
+    b.onclick = function () { b.style.display = 'none'; aviso.prompt(); };
+  });
+</script>
+</body>
+</html>
