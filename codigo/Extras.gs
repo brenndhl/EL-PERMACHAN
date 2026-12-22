@@ -945,9 +945,13 @@ function informeCaja(k, f) {
   const sum = (l, fn) => r2_(l.reduce((a, x) => a + (Number(fn(x)) || 0), 0));
   const pProv = sum(pagos.filter(p => p.tipo !== 'Compra de pedido'), p => p.importe), pPed = sum(pagos.filter(p => p.tipo === 'Compra de pedido'), p => p.importe);
   const entro = sum(cortes, c => c.cuenta);
+  let transfs = [];
+  try { transfs = transfTodas_().filter(t => enRango(t.fecha) && t.estado !== 'Sin confirmar'); } catch (err) { Logger.log(err); }
+  const tr = sum(transfs, t => t.monto);
   const periodo = { desde: desde, hasta: hasta, completo: desde === s.desde && hasta === hoy, cortes: cortes.length, validados: cortes.filter(c => c.validado).length,
     tarjeta: sum(cortes, c => c.tarjeta), comision: sum(cortes, c => c.comision), entro: entro, pagosProveedor: pProv, pagosPedido: pPed, pagos: r2_(pProv + pPed),
-    resultado: r2_(entro - pProv - pPed) };
+    transferencias: tr, nTransferencias: transfs.length, recibido: r2_(entro + tr), nPagos: pagos.length,
+    resultado: r2_(entro + tr - pProv - pPed) };
   const pend = leerTabla_(hojaPagoProv_()).filter(r => r['ID'] && r['Estado'] !== 'Pagado');
   const ped = leerTabla_(hojaPedidos_()).filter(r => r['ID']);
   return { ok: true, saldo: s, periodo: periodo, desde: desde, hasta: hasta, cortes: cortes, pagos: pagos, arqueos: arqueos_(),
@@ -1228,10 +1232,14 @@ function informePdfBlob_(k, f) {
     '.n{text-align:right;white-space:nowrap}.tot td{font-weight:bold;background:#f6f1e7;border-top:2px solid #141110}.m{color:#6b625a;font-size:9px}.ok{color:#1f7a3a}.no{color:#b3261e}.pie{margin-top:18px;font-size:9px;color:#6b625a}';
   let h = '<html><head><meta charset="utf-8"><style>' + css + '</style></head><body>' +
     '<div class="cab"><h1>Informe de caja · ' + e(neg) + '</h1><div>Cuenta de la tarjeta (Santander) del ' + fb(P.desde) + ' al ' + fb(P.hasta) + ' · generado el ' + hoy + '</div></div>' +
+    '<table style="margin-top:10px;border-collapse:separate;border-spacing:6px 0"><tr>' +
+      [['Dinero en la tarjeta hoy', m(s.total), '#141110'], ['Por validar', m(s.porValidar), '#b7791f'], ['Dinero recibido', m(P.recibido), '#1f7a3a'], ['Pagos hechos', m(P.pagos), '#b3261e']]
+        .map(x => '<td style="border:0;border-top:4px solid ' + x[2] + ';background:#f6f1e7;padding:8px"><div class="m">' + x[0] + '</div><div style="font-size:15px;font-weight:bold">' + x[1] + '</div></td>').join('') + '</tr></table>' +
     '<h2>Resumen del periodo</h2><table>' +
     fila('Ventas con tarjeta · ' + P.cortes + ' cortes (' + P.validados + ' validados en Santander)', m(P.tarjeta)) +
     fila('− Comisión Getnet', m(P.comision)) +
     fila('+ Entró a la cuenta', m(P.entro)) +
+    (P.transferencias ? fila('+ Transferencias de clientes (' + P.nTransferencias + ')', m(P.transferencias)) : '') +
     fila('− Pagos a proveedores', m(P.pagosProveedor)) +
     fila('− Compras de pedidos (tickets)', m(P.pagosPedido)) +
     fila('= Resultado del periodo', m(P.resultado), true) + '</table>' +
