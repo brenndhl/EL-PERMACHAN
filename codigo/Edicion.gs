@@ -57,7 +57,7 @@ const TIPOS_EDIT_ = {
   },
   corte: {
     nombre: 'Corte de caja', hoja: () => hojaCortes_(), id: r => r['Fecha'] instanceof Date ? ymd_(r['Fecha']) : '',
-    campos: [],   // para corregir un corte se vuelve a guardar el del mismo día desde «Corte»
+    campos: [['efectivo', 'Efectivo que entró ($)', 'dinero', 'Efectivo del día']],   // lo de tarjeta no se edita: se borra el corte y se guarda otra vez
     cajaPuede: r => !(r['Validado el'] instanceof Date) && r['Fecha'] instanceof Date && (Date.now() - r['Fecha'].getTime()) <= 3 * 86400000,
     porQue: 'Solo se pueden borrar los cortes de los últimos 3 días que aún no se validaron con Santander.',
     resumen: r => 'Corte del ' + fmtFecha_(r['Fecha']) + ' · tarjeta $' + num_(r['Tarjeta']).toFixed(2)

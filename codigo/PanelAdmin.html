@@ -187,7 +187,7 @@
     <div class="meta">Todo lo que entró y salió en el mes, para la declaración. Se envía a las 12 de la noche del último día.</div>
     <div id="im-estado"></div>
     <label>Mes <input type="month" id="im-mes"></label>
-    <label>Ventas en efectivo de ese mes <input id="im-ef" inputmode="decimal" placeholder="Ej. 45000"></label>
+    <label>Efectivo total de ese mes (opcional) <input id="im-ef" inputmode="decimal" placeholder="Vacío = suma de los cortes"></label>
     <label>Con copia a (separa los correos con comas) <input id="im-cc" autocomplete="off" placeholder="correo1, correo2"></label>
     <div class="acc"><button class="x-em" id="im-guardar">💾 Guardar</button><button class="x-em" id="im-pdf">⬇️ Ver PDF</button>
       <button class="x-em" id="im-yo">✉️ Enviármelo a mí</button><button class="x-em" id="im-jov">📤 Enviar a Jovita ahora</button></div>
@@ -1113,10 +1113,11 @@
   $('nv-corte').onclick = function () {
     var hoy = DATOS && DATOS.hoy || '';
     $('nv-form').innerHTML = '<div class="card form"><b>Corte del día</b><label>Fecha</label><input id="nc-f" type="date" value="' + esc(hoy) + '">' +
-      '<div class="dos"><div><label>Tarjeta débito ($)</label><input id="nc-d" inputmode="decimal"></div><div><label>Tarjeta crédito ($)</label><input id="nc-c" inputmode="decimal"></div></div>' +
+      '<div class="dos"><div><label>Tarjeta crédito ($)</label><input id="nc-c" inputmode="decimal"></div><div><label>Tarjeta débito ($)</label><input id="nc-d" inputmode="decimal"></div></div>' +
+      '<label>Efectivo que entró ($) · solo para el informe de Jovita</label><input id="nc-e" inputmode="decimal">' +
       '<label>Notas (opcional)</label><input id="nc-n"><div class="acc"><button class="x-ok" id="nc-ok">Guardar corte</button><button class="x-re" onclick="document.getElementById(\'nv-form\').innerHTML=\'\'">Cancelar</button></div><div id="nc-r"></div></div>';
     $('nc-ok').onclick = function () {
-      run('cajaCorte', [K, { fecha: $('nc-f').value, debito: $('nc-d').value, credito: $('nc-c').value, notas: $('nc-n').value }],
+      run('cajaCorte', [K, { fecha: $('nc-f').value, debito: $('nc-d').value, credito: $('nc-c').value, efectivo: $('nc-e').value, notas: $('nc-n').value }],
         function (r) { $('nv-form').innerHTML = '<div class="aviso ok">Corte guardado: llegan ' + mxn(r.neto) + ' (comisión ' + mxn(r.comision) + ').</div>'; PV = 'cortes'; cargarProv(); }, $('nc-r'));
     };
   };

@@ -9,8 +9,8 @@
  *  - Si a esa hora falla, se reintenta cada hora hasta el día 5. Nunca se manda dos veces el mismo mes.
  *  - Lleva: facturas a clientes (con su ticket), complementos de pago, facturas de proveedores, pagos hechos,
  *    ventas con tarjeta y transferencias. Adjuntos: PDF para leer, Excel para trabajar y ZIP con los XML.
- *  - Las ventas en efectivo no se apuntan en los cortes: la dueña puede escribir el total del mes en
- *    Administración → Informe de facturas. Si no lo hace, el informe lo dice claramente.
+ *  - Efectivo: lo apunta la cajera cada día en el corte («Efectivo del día») y solo se usa aquí. Si la dueña escribe
+ *    el total del mes en Administración → Informe de facturas, manda ese total. Los días que falten salen en «Para revisar».
  *  Los importes con IVA y retenciones se leen de cada XML; las notas de crédito restan.
  ****************************************************************/
 
@@ -177,18 +177,19 @@ function datosInformeContadora_(mes) {
     try { sinFactura = informeFacturasProv(claveDuena_(), mes).lista.filter(x => x.nPagos && !x.nFact).map(x => ({ nombre: x.nombre, total: x.pagado })); } catch (e) { Logger.log('Pagos sin factura: ' + e); }
 
     /* 5. Lo que entra: tarjeta, transferencias y efectivo */
-    const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date && delMes(ymd_(r['Fecha']))).map(corteFila_).sort(porFecha);
+    const cortes = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date && delMes(ymd_(r['Fecha']))).map(r => Object.assign(corteFila_(r), { efectivo: efectivoDia_(r) })).sort(porFecha);
     const todasTr = transfTodas_().filter(t => delMes(t.fecha)).sort(porFecha);
     const transf = todasTr.filter(t => t.estado !== 'Sin confirmar'), trPend = todasTr.filter(t => t.estado === 'Sin confirmar');
     const conDia = {}; cortes.forEach(c => { conDia[c.fecha] = true; });
     const diasSinCorte = [];
     for (let d = 1; d <= Number(hasta.slice(8)); d++) { const f = mes + '-' + ('0' + d).slice(-2); if (!conDia[f] && !(f === hoy)) diasSinCorte.push(d); }
     const efectivoTxt = efectivoMeses_()[mes];
-    const conVentas = cortes.filter(c => c.ventas > 0);
-    const efectivo = efectivoTxt != null ? Number(efectivoTxt) : conVentas.length ? r2_(conVentas.reduce((a, c) => a + c.ventas - c.tarjeta - c.transf, 0)) : null;
+    const conEfectivo = cortes.filter(c => c.efectivo !== null), efectivoDias = conEfectivo.length ? sum(conEfectivo, 'efectivo') : null;
+    const efectivo = efectivoTxt != null ? Number(efectivoTxt) : efectivoDias;
 
     const R = { debito: sum(cortes, 'debito'), credito: sum(cortes, 'credito'), tarjeta: sum(cortes, 'tarjeta'), comision: sum(cortes, 'comision'),
-      transf: sum(transf, 'monto'), efectivo: efectivo, efectivoParcial: efectivoTxt == null && efectivo !== null && conVentas.length < cortes.length,
+      transf: sum(transf, 'monto'), efectivo: efectivo, efectivoDias: efectivoDias, efectivoMes: efectivoTxt != null,
+      diasSinEfectivo: efectivoTxt == null && efectivo !== null ? cortes.filter(c => c.efectivo === null).map(c => Number(c.fecha.slice(8))) : [],
       pagosProv: sum(pagos.filter(p => p.tipo === 'Proveedor'), 'total'), compras: sum(pagos.filter(p => p.tipo !== 'Proveedor'), 'total'), gastosEfectivo: sum(cortes, 'gastos') };
     R.entro = r2_(R.tarjeta + R.transf + (efectivo || 0));
     R.salio = r2_(R.pagosProv + R.compras + R.comision + R.gastosEfectivo);
@@ -201,6 +202,14 @@ function datosInformeContadora_(mes) {
   });
 }
 
+/** Efectivo de un corte: lo que apuntó la cajera o, si llenó las ventas totales, lo que queda al quitar tarjeta y transferencias. null si no se sabe. */
+function efectivoDia_(r) {
+  const v = r['Efectivo del día'];
+  if (v !== '' && v != null) return num_(v);
+  const ventas = num_(r['Ventas totales']);
+  return ventas > 0 ? r2_(ventas - num_(r['Tarjeta']) - num_(r['Transferencias'])) : null;
+}
+
 function dinero_(n) { return n === '' || n == null ? '—' : (n < 0 ? '−$' : '$') + Math.abs(Number(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function diaMx_(f) { return String(f || '').split('-').reverse().join('/'); }
 
@@ -208,7 +217,7 @@ function diaMx_(f) { return String(f || '').split('-').reverse().join('/'); }
 function avisosInforme_(x) {
   const a = [], lista = (l, f) => l.slice(0, 15).map(f).join('; ') + (l.length > 15 ? '; y ' + (l.length - 15) + ' más' : '');
   if (x.R.efectivo === null) a.push('Las ventas en efectivo no están incluidas: la app no las tiene apuntadas. Hay que pedirlas al restaurante.');
-  else if (x.R.efectivoParcial) a.push('El efectivo solo suma los días en que se apuntaron las ventas totales en el corte.');
+  else if (x.R.diasSinEfectivo.length) a.push('Días con corte, pero sin el efectivo apuntado (ese efectivo no está sumado): ' + x.R.diasSinEfectivo.join(', ') + '.');
   if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (cerrado, o falta apuntarlo): ' + x.diasSinCorte.join(', ') + '.');
   if (x.pendientes.length) a.push('Solicitudes de factura todavía pendientes: ' + lista(x.pendientes, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
   if (x.sinArchivo.length) a.push('Facturas marcadas como enviadas, pero sin su archivo en la app (no suman aquí): ' + lista(x.sinArchivo, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
@@ -230,47 +239,70 @@ function avisosInforme_(x) {
 function filasResumen_(d) {
   const R = d.resumen;
   return {
-    entro: [['Ventas con tarjeta de débito', R.debito], ['Ventas con tarjeta de crédito', R.credito], ['Transferencias de clientes (' + d.transf.length + ')', R.transf],
-      ['Ventas en efectivo', R.efectivo === null ? 'No apuntadas' : R.efectivo], ['Total que entró', R.entro]],
+    entro: [['Ventas con tarjeta de crédito', R.credito], ['Ventas con tarjeta de débito', R.debito], ['Ventas en efectivo', R.efectivo === null ? 'No apuntadas' : R.efectivo],
+      ['Transferencias de clientes (' + d.transf.length + ')', R.transf], ['Total que entró', R.entro]],
     salio: [['Pagos a proveedores', R.pagosProv], ['Compras con ticket', R.compras], ['Comisión de la terminal Getnet, con IVA (calculada)', R.comision]]
       .concat(R.gastosEfectivo ? [['Gastos en efectivo de los cortes', R.gastosEfectivo]] : []).concat([['Total que salió', R.salio]])
   };
 }
 
+/** PDF: portada con el resumen y cada apartado en su página. El conversor de Google entiende poco CSS (ni flex ni grid):
+ *  todo va con tablas, y las barras son bordes para que salgan también si se imprime sin fondos. */
 function informeContadoraPdf_(d) {
-  const e = esc_, m = dinero_, neg = String(cfg_().NOMBRE_NEGOCIO || 'El Permachan');
-  const css = 'body{font-family:Arial,sans-serif;color:#1d1a17;font-size:10px;margin:0}h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px;border-bottom:2px solid #a8774a;padding-bottom:3px}' +
-    '.cab{background:#141110;color:#f3ead6;padding:12px 14px}.cab div{font-size:11px;margin-top:3px}table{width:100%;border-collapse:collapse}td,th{padding:4px 5px;border-bottom:1px solid #e5dccb;text-align:left;vertical-align:top;font-size:10px}' +
-    'th{background:#f6f1e7;font-size:9px}.n{text-align:right;white-space:nowrap}.tot td{font-weight:bold;background:#f6f1e7;border-top:2px solid #141110}.m{color:#6b625a;font-size:8px}.g td{font-size:12px}li{margin-bottom:4px;font-size:11px}tr{page-break-inside:avoid}';
+  const e = esc_, m = dinero_, R = d.resumen, neg = String(cfg_().NOMBRE_NEGOCIO || 'El Permachan');
+  const css = 'body{font-family:Arial,sans-serif;color:#1d1a17;font-size:11px;margin:0}h1{font-size:30px;margin:6px 0 4px}h2{font-size:20px;margin:0 0 4px}h3{font-size:13px;margin:26px 0 8px;color:#6b4a2b}' +
+    '.pag{page-break-before:always}.cab{border-bottom:1px solid #cfc4b2;margin-bottom:22px}.cab td{padding:0 0 6px;border:0;font-size:9px;color:#6b625a}.sub{color:#6b625a;font-size:12px;margin:0 0 18px;padding-bottom:12px;border-bottom:3px solid #a8774a}' +
+    'table{width:100%;border-collapse:collapse}td,th{padding:8px 7px;border-bottom:1px solid #e5dccb;text-align:left;vertical-align:top;font-size:11px}th{background:#f6f1e7;border-top:1px solid #a8774a;border-bottom:1px solid #a8774a;font-size:10px}' +
+    '.n{text-align:right;white-space:nowrap}.tot td{font-weight:bold;background:#f6f1e7;border-top:2px solid #1d1a17;border-bottom:2px solid #1d1a17}.m{color:#6b625a;font-size:9px;margin-top:2px}.g td{font-size:13px;padding:10px 7px}' +
+    '.kpi td{width:33%;border:1px solid #cfc4b2;border-top:4px solid #a8774a;padding:14px 12px}.kpi b{display:block;font-size:20px;margin-top:6px;white-space:nowrap}.kpi span{font-size:11px;color:#6b625a}' +
+    '.bar td{border:0;padding:7px 7px;font-size:12px;vertical-align:middle}li{margin-bottom:12px;font-size:12px;line-height:1.45}tr{page-break-inside:avoid}thead{display:table-header-group}';
   const val = v => (typeof v === 'number' ? m(v) : e(v));
   const dos = f => '<table class="g">' + f.map((x, i) => '<tr' + (i === f.length - 1 ? ' class="tot"' : '') + '><td>' + e(x[0]) + '</td><td class="n">' + val(x[1]) + '</td></tr>').join('') + '</table>';
+  // Barras horizontales, todas a la misma escala dentro de su gráfica
+  const barras = f => { const l = f.filter(x => typeof x[1] === 'number' && x[1] > 0), max = Math.max.apply(null, l.map(x => x[1]).concat(1));
+    return l.length ? '<table class="bar">' + l.map(x => '<tr><td style="width:36%">' + e(x[0]) + '</td><td style="width:44%"><div style="border-top:14px solid #a8774a;font-size:0;width:' + Math.max(1, Math.round(x[1] / max * 100)) + '%"></div></td><td class="n" style="width:20%">' + m(x[1]) + '</td></tr>').join('') + '</table>' : ''; };
   // cols: [título, función, ¿número?]; pie: celdas del total
-  const tabla = (l, cols, pie) => (l.length ? '<table><tr>' + cols.map(c => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[0] + '</th>').join('') + '</tr>' +
+  const tabla = (l, cols, pie) => (l.length ? '<table><thead><tr>' + cols.map(c => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[0] + '</th>').join('') + '</tr></thead><tbody>' +
     l.map(x => '<tr>' + cols.map(c => '<td' + (c[2] ? ' class="n"' : '') + '>' + c[1](x) + '</td>').join('') + '</tr>').join('') +
-    (pie ? '<tr class="tot">' + pie.map((p, i) => '<td' + (cols[i][2] ? ' class="n"' : '') + '>' + p + '</td>').join('') + '</tr>' : '') + '</table>' : '<p class="m">Nada este mes.</p>');
-  const F = filasResumen_(d), tE = d.tEmitidas, tR = d.tRecibidas;
-  const ret = x => (x.leida ? m(r2_(x.isrRet + x.ivaRet + x.local)) : '—');
-  const h = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body><div class="cab"><h1>Informe mensual · ' + e(d.titulo) + '</h1><div>' + e(neg) + ' · del 01/' + d.mes.slice(5) + ' al ' + diaMx_(d.hasta) +
-    (d.completo ? '' : ' · <b>mes sin terminar</b>') + '</div></div>' +
-    '<h2>Dinero que entró</h2>' + dos(F.entro) + '<h2>Dinero que salió</h2>' + dos(F.salio) +
-    '<table class="g" style="margin-top:8px"><tr class="tot"><td>Diferencia (entró − salió)</td><td class="n">' + m(d.resumen.diferencia) + '</td></tr></table>' +
-    '<h2>Facturas del mes</h2><table class="g"><tr><th></th><th class="n">Cuántas</th><th class="n">Subtotal</th><th class="n">IVA</th><th class="n">ISR retenido</th><th class="n">IVA retenido</th><th class="n">Cedular ret.</th><th class="n">Total</th></tr>' +
-      [['A clientes', tE], ['De proveedores', tR]].map(x => '<tr><td><b>' + x[0] + '</b></td><td class="n">' + x[1].n + '</td>' + ['subtotal', 'iva', 'isrRet', 'ivaRet', 'local', 'total'].map(c => '<td class="n">' + m(x[1][c]) + '</td>').join('') + '</tr>').join('') + '</table>' +
-    '<h2>Para revisar</h2>' + (d.avisos.length ? '<ul>' + d.avisos.map(a => '<li>' + e(a) + '</li>').join('') + '</ul>' : '<p>Nada pendiente.</p>') +
-    '<h2>1. Tickets facturados a clientes</h2>' + tabla(d.emitidas, [['Fecha', x => diaMx_(x.fecha)], ['Ticket', x => e(x.ticket) + '<div class="m">' + e(x.id) + '</div>'],
+    (pie ? '<tr class="tot">' + pie.map((p, i) => '<td' + (cols[i][2] ? ' class="n"' : '') + '>' + p + '</td>').join('') + '</tr>' : '') + '</tbody></table>' : '<p style="font-size:13px">Nada este mes.</p>');
+  const F = filasResumen_(d), tE = d.tEmitidas, tR = d.tRecibidas, periodo = 'Del 01/' + d.mes.slice(5) + '/' + d.mes.slice(0, 4) + ' al ' + diaMx_(d.hasta);
+  const ret = x => (x.leida ? m(r2_(x.isrRet + x.ivaRet + x.local)) : '—'), cuantos = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+
+  // [título, frase, lo que sale en el índice, contenido]
+  const partes = [
+    ['Dinero que entró', 'Todo lo cobrado en el mes.', m(R.entro), barras(F.entro.slice(0, -1)) + '<h3>Detalle</h3>' + dos(F.entro)],
+    ['Dinero que salió', 'Pagos, compras y comisiones del mes.', m(R.salio), barras(F.salio.slice(0, -1)) + '<h3>Detalle</h3>' + dos(F.salio)],
+    ['Resumen de facturas', 'Totales de los XML. Las notas de crédito restan.', cuantos(tE.n + tR.n, 'factura', 'facturas'),
+      '<table class="g"><tr><th></th><th class="n">A clientes</th><th class="n">De proveedores</th></tr><tr><td>Cuántas</td><td class="n">' + tE.n + '</td><td class="n">' + tR.n + '</td></tr>' +
+      [['Subtotal', 'subtotal'], ['IVA', 'iva'], ['IEPS', 'ieps'], ['ISR retenido', 'isrRet'], ['IVA retenido', 'ivaRet'], ['Cedular retenido', 'local'], ['Total', 'total']]
+        .map(x => '<tr' + (x[1] === 'total' ? ' class="tot"' : '') + '><td>' + x[0] + '</td><td class="n">' + m(tE[x[1]]) + '</td><td class="n">' + m(tR[x[1]]) + '</td></tr>').join('') + '</table>'],
+    ['Para revisar', 'Lo que falta o conviene comprobar antes de declarar.', d.avisos.length ? cuantos(d.avisos.length, 'punto', 'puntos') : 'Nada pendiente',
+      d.avisos.length ? '<ul style="padding-left:18px">' + d.avisos.map(a => '<li>' + e(a) + '</li>').join('') + '</ul>' : '<p style="font-size:13px">Nada pendiente.</p>'],
+    ['Tickets facturados a clientes', cuantos(tE.n, 'factura', 'facturas') + ' por ' + m(tE.total), m(tE.total), tabla(d.emitidas, [['Fecha', x => diaMx_(x.fecha)], ['Ticket', x => e(x.ticket) + '<div class="m">' + e(x.id) + '</div>'],
       ['Cliente', x => e(x.nombre) + '<div class="m">' + e(x.rfc) + ' · ' + e(x.uuid.slice(0, 8)) + (x.tipo === 'E' ? ' · nota de crédito' : '') + '</div>'], ['Pago', x => e(x.pago) + '<div class="m">' + e(x.metodo) + '</div>'],
       ['Subtotal', x => m(x.subtotal), 1], ['IVA', x => m(x.iva), 1], ['Retenciones', ret, 1], ['Total', x => m(x.total), 1]],
-      ['Total', '', '', '', m(tE.subtotal), m(tE.iva), m(r2_(tE.isrRet + tE.ivaRet + tE.local)), m(tE.total)]) +
-    (d.complementos.length ? '<h2>2. Complementos de pago</h2>' + tabla(d.complementos, [['Fecha pago', x => diaMx_(x.fecha)], ['Solicitud', x => e(x.id)], ['Cliente', x => e(x.nombre) + '<div class="m">' + e(x.rfc) + '</div>'], ['Cobrado', x => m(x.total), 1]], ['Total', '', '', m(d.tComplementos)]) : '') +
-    '<h2>3. Facturas recibidas de proveedores</h2>' + tabla(d.recibidas, [['Fecha', x => diaMx_(x.fecha)], ['Folio', x => e(x.folio) + '<div class="m">' + e(x.uuid.slice(0, 8)) + '</div>'],
+      ['Total', '', '', '', m(tE.subtotal), m(tE.iva), m(r2_(tE.isrRet + tE.ivaRet + tE.local)), m(tE.total)])]
+  ].concat(d.complementos.length ? [['Complementos de pago', 'Facturas «por definir» que se cobraron este mes.', m(d.tComplementos), tabla(d.complementos, [['Fecha pago', x => diaMx_(x.fecha)], ['Solicitud', x => e(x.id)],
+    ['Cliente', x => e(x.nombre) + '<div class="m">' + e(x.rfc) + '</div>'], ['Cobrado', x => m(x.total), 1]], ['Total', '', '', m(d.tComplementos)])]] : [], [
+    ['Facturas recibidas de proveedores', cuantos(tR.n, 'factura', 'facturas') + ' por ' + m(tR.total), m(tR.total), tabla(d.recibidas, [['Fecha', x => diaMx_(x.fecha)], ['Folio', x => e(x.folio) + '<div class="m">' + e(x.uuid.slice(0, 8)) + '</div>'],
       ['Proveedor', x => e(x.nombre) + '<div class="m">' + e(x.rfc) + (x.tipo === 'E' ? ' · <b>nota de crédito, resta</b>' : '') + (x.errores ? ' · datos incorrectos' : '') + '</div>'], ['Método', x => e(x.metodo)],
-      ['Subtotal', x => m(x.subtotal), 1], ['IVA', x => m(x.iva), 1], ['Total', x => m(x.total), 1]], ['Total', '', '', '', m(tR.subtotal), m(tR.iva), m(tR.total)]) +
-    '<h2>4. Pagos hechos</h2>' + tabla(d.pagos, [['Fecha', x => diaMx_(x.fecha)], ['A quién', x => '<b>' + e(x.nombre) + '</b><div class="m">' + e(x.tipo) + '</div>'], ['Concepto', x => e(x.concepto)], ['Visto en Santander', x => x.banco], ['Importe', x => m(x.total), 1]],
-      ['Total', '', '', '', m(r2_(d.resumen.pagosProv + d.resumen.compras))]) +
-    '<h2>5. Ventas con tarjeta por día</h2>' + tabla(d.cortes, [['Día', x => diaMx_(x.fecha)], ['Débito', x => m(x.debito), 1], ['Crédito', x => m(x.credito), 1], ['Total', x => m(x.tarjeta), 1], ['Comisión', x => m(x.comision), 1]],
-      ['Total', m(d.resumen.debito), m(d.resumen.credito), m(d.resumen.tarjeta), m(d.resumen.comision)]) +
-    '<h2>6. Transferencias de clientes</h2>' + tabla(d.transf, [['Día', x => diaMx_(x.fecha)], ['Quién', x => e(x.nombre)], ['Importe', x => m(x.monto), 1]], ['Total', '', m(d.resumen.transf)]) +
-    '<p class="m" style="margin-top:16px">Importes en pesos mexicanos. Hecho por la app de ' + e(neg) + ' con lo que hay apuntado en ella; no es la declaración, sino los datos para prepararla.</p></body></html>';
+      ['Subtotal', x => m(x.subtotal), 1], ['IVA', x => m(x.iva), 1], ['Total', x => m(x.total), 1]], ['Total', '', '', '', m(tR.subtotal), m(tR.iva), m(tR.total)])],
+    ['Pagos hechos', 'Pagos a proveedores y compras con ticket.', m(r2_(R.pagosProv + R.compras)), tabla(d.pagos, [['Fecha', x => diaMx_(x.fecha)], ['A quién', x => '<b>' + e(x.nombre) + '</b><div class="m">' + e(x.tipo) + '</div>'], ['Concepto', x => e(x.concepto)],
+      ['Visto en Santander', x => x.banco], ['Importe', x => m(x.total), 1]], ['Total', '', '', '', m(r2_(R.pagosProv + R.compras))])],
+    ['Ventas por día', 'Tarjeta y efectivo de cada corte de caja.', cuantos(d.cortes.length, 'día', 'días'), tabla(d.cortes, [['Día', x => diaMx_(x.fecha)], ['Crédito', x => m(x.credito), 1], ['Débito', x => m(x.debito), 1], ['Total tarjeta', x => m(x.tarjeta), 1],
+      ['Comisión', x => m(x.comision), 1], ['Efectivo', x => m(x.efectivo), 1]], ['Total', m(R.credito), m(R.debito), m(R.tarjeta), m(R.comision), m(R.efectivoDias)]) +
+      (R.efectivoMes && R.efectivo !== R.efectivoDias ? '<p class="m">En el resumen, el efectivo es el total del mes que escribió la administración: ' + m(R.efectivo) + '.</p>' : '')],
+    ['Transferencias de clientes', 'Solo las confirmadas.', m(R.transf), tabla(d.transf, [['Día', x => diaMx_(x.fecha)], ['Quién', x => e(x.nombre)], ['Importe', x => m(x.monto), 1]], ['Total', '', m(R.transf)])]
+  ]);
+  const cab = '<table class="cab"><tr><td>' + e(neg) + '</td><td class="n">Informe mensual · ' + e(d.titulo) + '</td></tr></table>';
+  const h = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body>' +
+    '<div style="font-size:13px;color:#6b4a2b;font-weight:bold">' + e(neg) + '</div><h1>Informe mensual</h1><p class="sub"><b style="font-size:16px;color:#1d1a17">' + e(d.titulo.charAt(0).toUpperCase() + d.titulo.slice(1)) + '</b><br>' + periodo +
+    (d.completo ? '' : ' · mes sin terminar') + '</p>' +
+    '<table class="kpi"><tr>' + [['Entró', R.entro], ['Salió', R.salio], ['Diferencia', R.diferencia]].map(x => '<td><span>' + x[0] + '</span><b>' + m(x[1]) + '</b></td>').join('') + '</tr></table>' +
+    (R.efectivo === null ? '<p class="m" style="font-size:11px">Falta sumar el efectivo: no está apuntado.</p>' : '') +
+    '<h3>Contenido</h3><table class="g">' + partes.map((p, i) => '<tr><td style="width:24px;color:#6b4a2b"><b>' + (i + 1) + '</b></td><td>' + p[0] + '</td><td class="n">' + p[2] + '</td></tr>').join('') + '</table>' +
+    '<p class="m" style="margin-top:20px">Importes en pesos mexicanos. Hecho por la app de ' + e(neg) + ' con lo que hay apuntado en ella; no es la declaración, sino los datos para prepararla.</p>' +
+    partes.map((p, i) => '<div class="pag">' + cab + '<h2>' + (i + 1) + '. ' + p[0] + '</h2><p class="sub">' + p[1] + '</p>' + p[3] + '</div>').join('') + '</body></html>';
   return Utilities.newBlob(h, 'text/html', 'informe.html').getAs('application/pdf').setName('Informe_' + d.mes + '.pdf');
 }
 
@@ -323,8 +355,9 @@ function informeContadoraXlsx_(d) {
     { nombre: 'Facturas de proveedores', anchos: anProv, filas: [cabProv].concat(d.recibidas.map(filaProv), [['Total', '', '', '', '', '', '', ''].concat(imp.map(k => P[k]), [''])]) },
     { nombre: 'Pagos hechos', anchos: [12, 11, 32, 17, 44, 19, 14], filas: [['Fecha', 'Número', 'A quién', 'Tipo', 'Concepto', 'Visto en Santander', 'Importe']]
       .concat(d.pagos.map(x => [diaMx_(x.fecha), x.id, x.nombre, x.tipo, x.concepto, x.banco, x.total]), [['Total', '', '', '', '', '', r2_(d.resumen.pagosProv + d.resumen.compras)]]) },
-    { nombre: 'Ventas con tarjeta', anchos: [12, 14, 14, 14, 18], filas: [['Día', 'Débito', 'Crédito', 'Total', 'Comisión con IVA']]
-      .concat(d.cortes.map(x => [diaMx_(x.fecha), x.debito, x.credito, x.tarjeta, x.comision]), [['Total', d.resumen.debito, d.resumen.credito, d.resumen.tarjeta, d.resumen.comision]]) },
+    { nombre: 'Ventas por día', anchos: [12, 14, 14, 14, 18, 14], filas: [['Día', 'Crédito', 'Débito', 'Total tarjeta', 'Comisión con IVA', 'Efectivo']]
+      .concat(d.cortes.map(x => [diaMx_(x.fecha), x.credito, x.debito, x.tarjeta, x.comision, x.efectivo === null ? 'Sin apuntar' : x.efectivo]),
+        [['Total', d.resumen.credito, d.resumen.debito, d.resumen.tarjeta, d.resumen.comision, d.resumen.efectivoDias === null ? '' : d.resumen.efectivoDias]]) },
     { nombre: 'Transferencias', anchos: [12, 40, 34, 14], filas: [['Día', 'Quién paga', 'Clave de rastreo', 'Importe']].concat(d.transf.map(x => [diaMx_(x.fecha), x.nombre, x.clave, x.monto]), [['Total', '', '', d.resumen.transf]]) }
   ];
   if (d.atrasadasProv.length) hojas.push({ nombre: 'Proveedores otros meses', anchos: anProv, filas: [cabProv].concat(d.atrasadasProv.map(filaProv)) });
