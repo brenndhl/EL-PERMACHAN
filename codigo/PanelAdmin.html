@@ -187,8 +187,9 @@
     <div class="meta">Todo lo que entró y salió en el mes, para la declaración. Se envía a las 12 de la noche del último día.</div>
     <div id="im-estado"></div>
     <label>Mes <input type="month" id="im-mes"></label>
-    <label>Efectivo total de ese mes (opcional) <input id="im-ef" inputmode="decimal" placeholder="Vacío = suma de los cortes"></label>
-    <div class="meta">Si aún no sabes el efectivo real, escribe por ejemplo 20%: se calcula sobre la tarjeta y sale como «estimado».</div>
+    <label>Efectivo que entró desde el día 1 (opcional) <input id="im-ef" placeholder="Vacío = suma de los cortes"></label>
+    <label>Hasta el día (incluido) <input type="date" id="im-hasta"></label>
+    <div class="meta">Desde el día siguiente se suma solo el efectivo de cada corte. Si aún no sabes el real, escribe por ejemplo 20%: se calcula sobre la tarjeta y sale como «estimado».</div>
     <label>Con copia a (separa los correos con comas) <input id="im-cc" autocomplete="off" placeholder="correo1, correo2"></label>
     <div class="acc"><button class="x-em" id="im-guardar">💾 Guardar</button><button class="x-em" id="im-pdf">⬇️ Ver PDF</button>
       <button class="x-em" id="im-yo">✉️ Enviármelo a mí</button><button class="x-em" id="im-jov">📤 Enviar a Jovita ahora</button></div>
@@ -469,7 +470,7 @@
     var mes = $('im-mes').value;
     run('panelInfMensual', [K, mes], function (r) {
       if ($('im-mes').value !== mes) return;
-      $('im-ef').value = r.efectivo; $('im-cc').value = r.copias;
+      $('im-ef').value = r.efectivo; $('im-hasta').value = r.hasta; $('im-cc').value = r.copias;
       pintarActivo(r.activo);
       $('im-r').innerHTML = r.enviado ? '<div class="aviso ok">El informe de ' + esc(r.titulo) + ' ya se envió.</div>' : '';
     }, $('im-r'));
@@ -488,7 +489,7 @@
     b.disabled = true; setTimeout(function () { b.disabled = false; }, 15000);
     z.innerHTML = '<div class="meta">Un momento…</div>';
     run('panelInfMensualCopias', [K, $('im-cc').value], function (c) { $('im-cc').value = c.copias;
-      run('panelInfMensualEfectivo', [K, mes, $('im-ef').value], function (r) { $('im-ef').value = r.efectivo; luego(mes, z, function () { b.disabled = false; }); }, z);
+      run('panelInfMensualEfectivo', [K, mes, $('im-ef').value, $('im-hasta').value], function (r) { $('im-ef').value = r.efectivo; $('im-hasta').value = r.hasta; luego(mes, z, function () { b.disabled = false; }); }, z);
     }, z);
   }
   $('im-mes').onchange = cargarInfMes;
