@@ -9,8 +9,8 @@
  *  - Si a esa hora falla, se reintenta cada hora hasta el día 5. Nunca se manda dos veces el mismo mes.
  *  - Lleva: facturas a clientes (con su ticket), complementos de pago, facturas de proveedores, pagos hechos,
  *    ventas con tarjeta y transferencias. Adjuntos: PDF para leer, Excel para trabajar y ZIP con los XML.
- *  - Efectivo: lo apunta la cajera cada día en el corte («Efectivo del día») y solo se usa aquí. Si la dueña escribe
- *    el total del mes en Administración → Informe de facturas, manda ese total. También puede escribir un
+ *  - Efectivo: lo apunta la cajera cada día en el corte («Efectivo del día») y solo se usa aquí. La dueña puede escribir
+ *    en Administración → Informe de facturas el total hasta un día: manda para esos días y desde el siguiente se suman los cortes. También puede escribir un
  *    porcentaje («20%»): se calcula sobre lo cobrado con tarjeta y sale marcado como estimado.
  *  - «Para revisar» (lo que falta en la app) solo va en la vista previa de la dueña: a la contadora no le sale.
  *  Los importes con IVA y retenciones se leen de cada XML; las notas de crédito restan.
@@ -19,7 +19,7 @@
 const PR_INF_ENVIADO_ = 'INFORME_CONT_ENVIADO';     // último mes enviado a la contadora (yyyy-MM)
 const PR_INF_PREVIA_ = 'INFORME_CONT_PREVIA';       // última vista previa automática a la dueña
 const PR_INF_ACTIVO_ = 'INFORME_CONT_ACTIVO';       // 'SI' cuando la dueña da el visto bueno al envío automático
-const PR_INF_EFECTIVO_ = 'INFORME_CONT_EFECTIVO';   // {'yyyy-MM': ventas en efectivo del mes, o '20%' de la tarjeta}
+const PR_INF_EFECTIVO_ = 'INFORME_CONT_EFECTIVO';   // {'yyyy-MM': {v: ventas en efectivo del 1 al día «hasta», o '20%' de la tarjeta de esos días, hasta: 'yyyy-MM-dd'}}
 
 /* ============================ ENVÍO AUTOMÁTICO ============================ */
 
@@ -185,14 +185,16 @@ function datosInformeContadora_(mes) {
     const conDia = {}; cortes.forEach(c => { conDia[c.fecha] = true; });
     const diasSinCorte = [];
     for (let d = 1; d <= Number(hasta.slice(8)); d++) { const f = mes + '-' + ('0' + d).slice(-2); if (!conDia[f] && !(f === hoy)) diasSinCorte.push(d); }
-    const efectivoTxt = efectivoMeses_()[mes];
+    const efPanel = efectivoMeses_()[mes] || null, efectivoTxt = efPanel ? efPanel.v : null, efHasta = efPanel ? efPanel.hasta : '';
     const conEfectivo = cortes.filter(c => c.efectivo !== null), efectivoDias = conEfectivo.length ? sum(conEfectivo, 'efectivo') : null;
+    const efectivoResto = sum(conEfectivo.filter(c => c.fecha > efHasta), 'efectivo');   // cortes posteriores a lo escrito en el panel
     const efectivoPct = /%$/.test(String(efectivoTxt)) ? num_(efectivoTxt) : null;   // estimado sobre lo cobrado con tarjeta
-    const efectivo = efectivoPct !== null ? r2_(sum(cortes, 'tarjeta') * efectivoPct / 100) : efectivoTxt != null ? Number(efectivoTxt) : efectivoDias;
+    const efectivo = efectivoPct !== null ? r2_(sum(cortes.filter(c => c.fecha <= efHasta), 'tarjeta') * efectivoPct / 100 + efectivoResto)
+      : efectivoTxt != null ? r2_(Number(efectivoTxt) + efectivoResto) : efectivoDias;
 
     const R = { debito: sum(cortes, 'debito'), credito: sum(cortes, 'credito'), tarjeta: sum(cortes, 'tarjeta'), comision: sum(cortes, 'comision'),
-      transf: sum(transf, 'monto'), efectivo: efectivo, efectivoDias: efectivoDias, efectivoMes: efectivoTxt != null, efectivoPct: efectivoPct,
-      diasSinEfectivo: efectivoTxt == null && efectivo !== null ? cortes.filter(c => c.efectivo === null).map(c => Number(c.fecha.slice(8))) : [],
+      transf: sum(transf, 'monto'), efectivo: efectivo, efectivoDias: efectivoDias, efectivoMes: efectivoTxt != null, efectivoPct: efectivoPct, efectivoHasta: efHasta, efectivoEstimado: r2_((efectivo || 0) - efectivoResto),
+      diasSinEfectivo: efectivo !== null ? cortes.filter(c => c.efectivo === null && c.fecha > efHasta).map(c => Number(c.fecha.slice(8))) : [],
       pagosProv: sum(pagos.filter(p => p.tipo === 'Proveedor'), 'total'), compras: sum(pagos.filter(p => p.tipo !== 'Proveedor'), 'total'), gastosEfectivo: sum(cortes, 'gastos') };
     R.entro = r2_(R.tarjeta + R.transf + (efectivo || 0));
     R.salio = r2_(R.pagosProv + R.compras + R.comision + R.gastosEfectivo);
@@ -220,8 +222,8 @@ function diaMx_(f) { return String(f || '').split('-').reverse().join('/'); }
 function avisosInforme_(x) {
   const a = [], lista = (l, f) => l.slice(0, 15).map(f).join('; ') + (l.length > 15 ? '; y ' + (l.length - 15) + ' más' : '');
   if (x.R.efectivo === null) a.push('Las ventas en efectivo no están incluidas: la app no las tiene apuntadas. Hay que pedirlas al restaurante.');
-  else if (x.R.efectivoPct !== null) a.push('El efectivo es un cálculo (' + x.R.efectivoPct + ' % de lo cobrado con tarjeta), no lo que se cobró de verdad. Antes de que le llegue a Jovita, cámbialo por el total real.');
-  else if (x.R.diasSinEfectivo.length) a.push('Días con corte, pero sin el efectivo apuntado (ese efectivo no está sumado): ' + x.R.diasSinEfectivo.join(', ') + '.');
+  if (x.R.efectivoPct !== null) a.push('El efectivo del 1 al ' + Number(x.R.efectivoHasta.slice(8)) + ' es un cálculo (' + x.R.efectivoPct + ' % de lo cobrado con tarjeta), no lo que se cobró de verdad. Antes de que le llegue a Jovita, cámbialo por el total real.');
+  if (x.R.diasSinEfectivo.length) a.push('Días con corte, pero sin el efectivo apuntado (ese efectivo no está sumado): ' + x.R.diasSinEfectivo.join(', ') + '.');
   if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (cerrado, o falta apuntarlo): ' + x.diasSinCorte.join(', ') + '.');
   if (x.pendientes.length) a.push('Solicitudes de factura todavía pendientes: ' + lista(x.pendientes, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
   if (x.sinArchivo.length) a.push('Facturas marcadas como enviadas, pero sin su archivo en la app (no suman aquí): ' + lista(x.sinArchivo, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
@@ -243,7 +245,8 @@ function avisosInforme_(x) {
 /** Nombre de la línea de efectivo: dice si es un estimado o si faltan días. */
 function efectivoNombre_(R) {
   const n = R.diasSinEfectivo.length;
-  return 'Ventas en efectivo' + (R.efectivoPct !== null ? ' (estimado: ' + R.efectivoPct + ' % de la tarjeta)' : n ? ' (' + (n === 1 ? 'falta 1 día' : 'faltan ' + n + ' días') + ' por apuntar)' : '');
+  const notas = (R.efectivoPct !== null ? ['estimado hasta el día ' + Number(R.efectivoHasta.slice(8)) + ': ' + R.efectivoPct + ' % de la tarjeta'] : []).concat(n ? [(n === 1 ? 'falta 1 día' : 'faltan ' + n + ' días') + ' por apuntar'] : []);
+  return 'Ventas en efectivo' + (notas.length ? ' (' + notas.join('; ') + ')' : '');
 }
 
 function filasResumen_(d) {
@@ -299,7 +302,7 @@ function informeContadoraPdf_(d) {
       ['Visto en Santander', x => x.banco], ['Importe', x => m(x.total), 1]], ['Total', '', '', '', m(r2_(R.pagosProv + R.compras))])],
     ['Ventas por día', 'Tarjeta y efectivo de cada corte de caja.', cuantos(d.cortes.length, 'día', 'días'), tabla(d.cortes, [['Día', x => diaMx_(x.fecha)], ['Crédito', x => m(x.credito), 1], ['Débito', x => m(x.debito), 1], ['Total tarjeta', x => m(x.tarjeta), 1],
       ['Comisión', x => m(x.comision), 1], ['Efectivo', x => m(x.efectivo), 1]], ['Total', m(R.credito), m(R.debito), m(R.tarjeta), m(R.comision), m(R.efectivoDias)]) +
-      (R.efectivoMes && R.efectivo !== R.efectivoDias ? '<p class="m">En el resumen, el efectivo es ' + (R.efectivoPct !== null ? 'un estimado (' + R.efectivoPct + ' % de la tarjeta): ' : 'el total del mes que escribió la administración: ') + m(R.efectivo) + '.</p>' : '')],
+      (R.efectivoMes && R.efectivo !== R.efectivoDias ? '<p class="m">En el resumen, el efectivo del 01 al ' + diaMx_(R.efectivoHasta) + ' es ' + (R.efectivoPct !== null ? 'un estimado (' + R.efectivoPct + ' % de la tarjeta): ' : 'el total que escribió la administración: ') + m(R.efectivoEstimado) + '; después se suma el de cada corte' + '.</p>' : '')],
     ['Transferencias de clientes', 'Solo las confirmadas.', m(R.transf), tabla(d.transf, [['Día', x => diaMx_(x.fecha)], ['Quién', x => e(x.nombre)], ['Importe', x => m(x.monto), 1]], ['Total', '', m(R.transf)])]
   ]);
   const cab = '<table class="cab"><tr><td>' + e(neg) + '</td><td class="n">Informe mensual · ' + e(d.titulo) + '</td></tr></table>';
@@ -307,7 +310,7 @@ function informeContadoraPdf_(d) {
     '<div style="font-size:13px;color:#6b4a2b;font-weight:bold">' + e(neg) + '</div><h1>Informe mensual</h1><p class="sub"><b style="font-size:16px;color:#1d1a17">' + e(d.titulo.charAt(0).toUpperCase() + d.titulo.slice(1)) + '</b><br>' + periodo +
     (d.completo ? '' : ' · mes sin terminar') + '</p>' +
     '<table class="kpi"><tr>' + [['Entró', R.entro], ['Salió', R.salio], ['Diferencia', R.diferencia]].map(x => '<td><span>' + x[0] + '</span><b>' + m(x[1]) + '</b></td>').join('') + '</tr></table>' +
-    (R.efectivo === null ? '<p class="m" style="font-size:11px">Falta sumar el efectivo: no está apuntado.</p>' : R.efectivoPct !== null ? '<p class="m" style="font-size:11px">El efectivo es un estimado: ' + R.efectivoPct + ' % de lo cobrado con tarjeta (' + m(R.efectivo) + ').</p>' : '') +
+    (R.efectivo === null ? '<p class="m" style="font-size:11px">Falta sumar el efectivo: no está apuntado.</p>' : R.efectivoPct !== null ? '<p class="m" style="font-size:11px">El efectivo del 01 al ' + diaMx_(R.efectivoHasta) + ' es un estimado: ' + R.efectivoPct + ' % de lo cobrado con tarjeta (' + m(R.efectivoEstimado) + ').</p>' : '') +
     '<h3>Contenido</h3><table class="g">' + partes.map((p, i) => '<tr><td style="width:24px;color:#6b4a2b"><b>' + (i + 1) + '</b></td><td>' + p[0] + '</td><td class="n">' + p[2] + '</td></tr>').join('') + '</table>' +
     '<p class="m" style="margin-top:20px">Importes en pesos mexicanos. Hecho por la app de ' + e(neg) + ' con lo que hay apuntado en ella; no es la declaración, sino los datos para prepararla.</p>' +
     partes.map((p, i) => '<div class="pag">' + cab + '<h2>' + (i + 1) + '. ' + p[0] + '</h2><p class="sub">' + p[1] + '</p>' + p[3] + '</div>').join('') + '</body></html>';
@@ -403,14 +406,20 @@ function enviarInformeContadora_(mes, previa) {
 
 /* ============================ PANEL (Administración) ============================ */
 
-function efectivoMeses_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(PR_INF_EFECTIVO_) || '{}') || {}; } catch (e) { return {}; } }
+function ultimoDia_(mes) { return mes + '-' + ('0' + new Date(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0).getDate()).slice(-2); }
+function efectivoMeses_() {
+  let o = {};
+  try { o = JSON.parse(PropertiesService.getScriptProperties().getProperty(PR_INF_EFECTIVO_) || '{}') || {}; } catch (e) { return {}; }
+  Object.keys(o).forEach(m => { if (o[m] === null || typeof o[m] !== 'object') o[m] = { v: o[m], hasta: ultimoDia_(m) }; });   // sin fecha = todo el mes
+  return o;
+}
 
 /** Efectivo apuntado y si ya se envió, para pintar la tarjeta. */
 function panelInfMensual(k, mes) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
   if (!mesValido_(mes)) return { ok: false, error: 'Elige un mes.' };
   const ef = efectivoMeses_()[mes];
-  return { ok: true, mes: mes, titulo: nombreMes_(mes), efectivo: ef == null ? '' : ef, contadora: correoContadora_(), copias: copiasInforme_().join(', '), activo: informeActivo_(), enviado: PropertiesService.getScriptProperties().getProperty(PR_INF_ENVIADO_) === mes };
+  return { ok: true, mes: mes, titulo: nombreMes_(mes), efectivo: ef ? ef.v : '', hasta: ef ? ef.hasta : '', contadora: correoContadora_(), copias: copiasInforme_().join(', '), activo: informeActivo_(), enviado: PropertiesService.getScriptProperties().getProperty(PR_INF_ENVIADO_) === mes };
 }
 
 /** Visto bueno de la dueña: activa (o para) el envío automático a la contadora cada fin de mes. */
@@ -430,17 +439,18 @@ function panelInfMensualCopias(k, texto) {
   return { ok: true, copias: copiasInforme_().join(', ') };
 }
 
-/** Guarda las ventas en efectivo del mes: una cantidad o un porcentaje de la tarjeta, «20%» (vacío = quitar). */
-function panelInfMensualEfectivo(k, mes, monto) {
+/** Guarda las ventas en efectivo del día 1 al día «hasta» (vacío = hoy o fin de mes): una cantidad o un porcentaje de la tarjeta, «20%» (monto vacío = quitar). */
+function panelInfMensualEfectivo(k, mes, monto, hasta) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
   if (!mesValido_(mes)) return { ok: false, error: 'Elige un mes.' };
   const o = efectivoMeses_(), vacio = String(monto == null ? '' : monto).trim() === '', n = num_(monto), pct = /%\s*$/.test(String(monto));
   if (!vacio && (n < 0 || !/\d/.test(String(monto)))) return { ok: false, error: 'Escribe una cantidad, por ejemplo 45000.' };
   if (pct && !(n > 0 && n <= 100)) return { ok: false, error: 'Escribe un porcentaje entre 1 y 100, por ejemplo 20%.' };
-  const valor = pct ? n + '%' : n;
-  if (vacio) delete o[mes]; else o[mes] = valor;
+  const valor = pct ? n + '%' : n, hoy = hoyMx_(), fin = ultimoDia_(mes), dia = String(hasta || '') || (hoy < fin ? hoy : fin);
+  if (!vacio && !(/^\d{4}-\d{2}-\d{2}$/.test(dia) && dia.slice(0, 7) === mes && dia <= fin)) return { ok: false, error: '«Hasta el día» tiene que ser un día de ese mes.' };
+  if (vacio) delete o[mes]; else o[mes] = { v: valor, hasta: dia };
   PropertiesService.getScriptProperties().setProperty(PR_INF_EFECTIVO_, JSON.stringify(o));
-  return { ok: true, efectivo: vacio ? '' : valor };
+  return { ok: true, efectivo: vacio ? '' : valor, hasta: vacio ? '' : dia };
 }
 
 function panelInfMensualPdf(k, mes) {
