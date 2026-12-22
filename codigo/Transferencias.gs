@@ -230,6 +230,7 @@ function confirmarTransferenciasSantander(diag) {
       return;
     }
     try { validarPagosSantander_(remitentesReenvioSantander_()); } catch (e) { Logger.log('Pagos Santander: ' + e); }
+    try { unirPagosBanco_(); } catch (e) { Logger.log('Unir pagos del banco: ' + e); }
     if (!hilos.length) return;   // lo normal: nada nuevo, sale enseguida (corre cada 5 min)
     const sh = hojaTransf_();
     const remitentes = remitentesReenvioSantander_();

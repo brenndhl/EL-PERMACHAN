@@ -90,7 +90,19 @@ function validarPagosSantander_(remitentes, diag) {
     libres.sort((a, b) => (a.r['Estado'] === 'Pagado') - (b.r['Estado'] === 'Pagado') ||
       Math.abs((a.r['Fecha solicitud'] || 0) - d.cuando) - Math.abs((b.r['Fecha solicitud'] || 0) - d.cuando));
     const ahora = new Date();
-    if (libres.length) {
+    // Sin uno del mismo importe: una transferencia que paga varios pagos apuntados (p. ej. 3,899.12 + 11,191 = 15,090.12)
+    // o uno apuntado con unos centavos de diferencia (3,062.20 por 3,062.00). Así no se crea un pago repetido.
+    const parecidos = libres.length ? null : pagosQueCuadran_(filas, d.importe, d.cuando, d.destino);
+    if (parecidos) {
+      parecidos.forEach(o => {
+        const cambios = { 'Validado banco': ahora, 'Referencia banco': ref, 'Cuenta destino': d.destino, 'Estado': 'Pagado', 'Fecha pago': d.cuando };
+        if (parecidos.length === 1) cambios['Importe'] = d.importe;
+        actualizarFila_(sh, COL_PAGOPROV, o.i + 2, cambios);
+      });
+      const ids = parecidos.map(o => o.r['ID'] + ' ' + num_(o.r['Importe']).toFixed(2)).join(' + ');
+      actividad_('Banco', 'Pago validado con Santander', ids + ' = $' + d.importe.toFixed(2));
+      log('   → valida juntos ' + ids);
+    } else if (libres.length) {
       const o = libres[0], cambios = { 'Validado banco': ahora, 'Referencia banco': ref, 'Cuenta destino': d.destino };
       if (o.r['Estado'] !== 'Pagado') { cambios['Estado'] = 'Pagado'; cambios['Fecha pago'] = d.cuando; }
       actualizarFila_(sh, COL_PAGOPROV, o.i + 2, cambios);
@@ -110,6 +122,76 @@ function validarPagosSantander_(remitentes, diag) {
     n++;
   }));
   return n;
+}
+
+/** Pagos apuntados por la cajera (sin validar, cerca de la fecha del banco) que juntos dan el importe de una transferencia:
+ *  uno solo con menos de $1 de diferencia, o de 2 a 4 que suman exacto. Prefiere los del mismo proveedor/cuenta. null si no hay. */
+function pagosQueCuadran_(filas, importe, cuando, cuenta, excluir) {
+  const prov = cuenta ? proveedorPorCuenta_(filas, cuenta) : '';
+  const cand = filas.map((r, i) => ({ r: r, i: i })).filter(o => o.r['ID'] && !(o.r['Validado banco'] instanceof Date) && String(o.r['Solicitado por']) !== 'Banco' &&
+    o.i !== excluir && num_(o.r['Importe']) > 0 && num_(o.r['Importe']) < importe + 1 && (() => {
+      const f = o.r['Fecha pago'] instanceof Date ? o.r['Fecha pago'] : o.r['Fecha solicitud'];
+      return f instanceof Date && Math.abs(f.getTime() - cuando.getTime()) <= DIAS_PAGO_BANCO_ * 86400000;
+    })());
+  if (!cand.length) return null;
+  const mismoProv = o => prov && claveNombre_(o.r['Proveedor']) === claveNombre_(prov) ? 0 : 1;
+  cand.sort((a, b) => mismoProv(a) - mismoProv(b));
+  const uno = cand.filter(o => Math.abs(num_(o.r['Importe']) - importe) < 1);
+  if (uno.length === 1) return uno;
+  const lista = cand.slice(0, 14);   // 14 candidatos → como mucho ~1,400 combinaciones de 2 a 4
+  const hallados = [];
+  const buscar = (desde, elegidos, suma) => {
+    if (elegidos.length >= 2 && Math.abs(suma - importe) < 0.005) { hallados.push(elegidos.slice()); return; }
+    if (elegidos.length === 4 || hallados.length > 1) return;
+    for (let k = desde; k < lista.length; k++) {
+      const v = num_(lista[k].r['Importe']);
+      if (suma + v > importe + 0.005) continue;
+      elegidos.push(lista[k]); buscar(k + 1, elegidos, suma + v); elegidos.pop();
+    }
+  };
+  buscar(0, [], 0);
+  if (!hallados.length) return null;
+  // Si hay más de una combinación posible, solo vale si una es toda del mismo proveedor que la cuenta.
+  if (hallados.length > 1) { const buena = hallados.filter(h => h.every(o => mismoProv(o) === 0)); return buena.length === 1 ? buena[0] : null; }
+  return hallados[0];
+}
+
+/** Arregla los pagos repetidos que ya existen: un pago que puso el banco («Solicitado por» Banco) y que la cajera apuntó después
+ *  en varios pagos o con centavos de diferencia. Los de la cajera quedan validados y el del banco se borra. Corre cada 5 min. */
+function unirPagosBanco_(diag, conBloqueo) {
+  const log = x => { if (Array.isArray(diag)) diag.push(x); };
+  if (!conBloqueo) {
+    // Primero solo mira (sin bloquear la app); si hay algo que unir, bloquea y vuelve a leer antes de tocar nada.
+    if (!unirPagosBanco_(null, 'mirar')) return 0;
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return 0;
+    try { return unirPagosBanco_(diag, 'hacer'); } finally { lock.releaseLock(); }
+  }
+  const soloMirar = conBloqueo === 'mirar';
+  const sh = hojaPagoProv_();
+  const filas = leerTabla_(sh), hace = Date.now() - 20 * 86400000;
+  const borrar = [], usados = {};
+  filas.forEach((r, i) => {
+    if (!r['ID'] || String(r['Solicitado por']) !== 'Banco' || !(r['Fecha pago'] instanceof Date) || r['Fecha pago'].getTime() < hace) return;
+    const visto = filas.map((x, j) => usados[j] ? Object.assign({}, x, { 'Validado banco': new Date() }) : x);
+    const grupo = pagosQueCuadran_(visto, num_(r['Importe']), r['Fecha pago'], String(r['Cuenta destino'] || ''), i);
+    if (!grupo) return;
+    if (soloMirar) { borrar.push(i); return; }
+    grupo.forEach(o => {
+      usados[o.i] = true;
+      const cambios = { 'Validado banco': r['Validado banco'] instanceof Date ? r['Validado banco'] : new Date(), 'Referencia banco': r['Referencia banco'],
+        'Cuenta destino': r['Cuenta destino'], 'Estado': 'Pagado', 'Fecha pago': r['Fecha pago'] };
+      if (grupo.length === 1) cambios['Importe'] = num_(r['Importe']);
+      actualizarFila_(sh, COL_PAGOPROV, o.i + 2, cambios);
+    });
+    borrar.push(i);
+    const ids = grupo.map(o => o.r['ID'] + ' ' + num_(o.r['Importe']).toFixed(2)).join(' + ');
+    actividad_('Banco', 'Pago repetido unido', r['ID'] + ' $' + num_(r['Importe']).toFixed(2) + ' = ' + ids);
+    log(r['ID'] + ' $' + num_(r['Importe']).toFixed(2) + ' (banco) = ' + ids + ' → borrado el del banco');
+  });
+  if (soloMirar) return borrar.length;
+  borrar.sort((a, b) => b - a).forEach(i => sh.deleteRow(i + 2));
+  if (borrar.length && typeof olvidarTablas_ === 'function') olvidarTablas_();   // caché de tablas (si existe)
+  return borrar.length;
 }
 
 /** Ejecutable a mano (o sola una vez tras publicar): valida y manda a elpermachan qué leyó de cada aviso y por qué. */
