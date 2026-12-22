@@ -405,7 +405,8 @@ function cajaDatosLeer_(k) {
   try { transf = transfPorDia_(); } catch (err) { Logger.log(err); }
   let cortes = { lista: [], mes: null };
   try { cortes = cortesDatos_(); } catch (err) { Logger.log(err); }
-  const corteHoy = (cortes.lista || []).some(c => c.fecha === ymd_(new Date()));
+  const hoyYmd = ymd_(new Date());
+  const corteHoy = diaCerrado_(hoyYmd) || (cortes.lista || []).some(c => c.fecha === hoyYmd);   // cerrado: no se avisa de que falta
   return { ok: true, duena: esDuena_(k), pagos: pagos, pedidos: pedidos, cortes: cortes, corteHoy: corteHoy, horaCorte: HORA_AVISO_CORTE_, hoy: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
     hoyMx: hoyMx_(), transfPorDia: transf, provLista: provListaMenu_(), proveedores: Object.keys(proveedores).sort((a, b) => a.localeCompare(b, 'es')).map(p => [p, proveedores[p]]) };
 }
@@ -859,6 +860,10 @@ function cajaCorteFoto(k, fecha) {
   return { ok: true, tipo: b.getContentType(), nombre: b.getName(), base64: Utilities.base64Encode(b.getBytes()) };
 }
 
+const DIAS_CERRADO_ = [2];      // el restaurante no abre los martes (0 = domingo … 6 = sábado): esos días no se espera corte
+/** f = 'yyyy-mm-dd' */
+function diaCerrado_(f) { return DIAS_CERRADO_.indexOf(new Date(f + 'T12:00:00Z').getUTCDay()) >= 0; }
+
 const HORA_AVISO_CORTE_ = 17;   // 5 de la tarde (hora de México): recordatorio del corte (se cierra a las 5:30)
 
 /** La administradora escribe cuánto hay HOY en la cuenta de la tarjeta; desde ahí se va sumando cada corte. */
@@ -980,6 +985,7 @@ function panelTasas(k, debito, credito) {
 function recordatorioCorte() {
   correccionesCaja_();
   const hoy = ymd_(new Date());
+  if (diaCerrado_(hoy)) return 'Hoy está cerrado';
   if (leerTabla_(hojaCortes_()).some(r => r['Fecha'] instanceof Date && ymd_(r['Fecha']) === hoy)) return 'Ya hay corte';
   const correos = leerTabla_(hojaCajeras_()).filter(r => r['Activa'] !== 'No' && emailValido_(r['Correo'])).map(r => r['Correo']);
   if (!correos.length) return 'Sin correos de cajeras';

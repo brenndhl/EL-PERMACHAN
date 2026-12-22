@@ -184,7 +184,7 @@ function datosInformeContadora_(mes) {
     const transf = todasTr.filter(t => t.estado !== 'Sin confirmar'), trPend = todasTr.filter(t => t.estado === 'Sin confirmar');
     const conDia = {}; cortes.forEach(c => { conDia[c.fecha] = true; });
     const diasSinCorte = [];
-    for (let d = 1; d <= Number(hasta.slice(8)); d++) { const f = mes + '-' + ('0' + d).slice(-2); if (!conDia[f] && !(f === hoy)) diasSinCorte.push(d); }
+    for (let d = 1; d <= Number(hasta.slice(8)); d++) { const f = mes + '-' + ('0' + d).slice(-2); if (!conDia[f] && f !== hoy && !diaCerrado_(f)) diasSinCorte.push(d); }
     const efPanel = efectivoMeses_()[mes] || null, efectivoTxt = efPanel ? efPanel.v : null, efHasta = efPanel ? efPanel.hasta : '';
     const conEfectivo = cortes.filter(c => c.efectivo !== null), efectivoDias = conEfectivo.length ? sum(conEfectivo, 'efectivo') : null;
     const efectivoResto = sum(conEfectivo.filter(c => c.fecha > efHasta), 'efectivo');   // cortes posteriores a lo escrito en el panel
@@ -224,7 +224,7 @@ function avisosInforme_(x) {
   if (x.R.efectivo === null) a.push('Las ventas en efectivo no están incluidas: la app no las tiene apuntadas. Hay que pedirlas al restaurante.');
   if (x.R.efectivoPct !== null) a.push('El efectivo del 1 al ' + Number(x.R.efectivoHasta.slice(8)) + ' es un cálculo (' + x.R.efectivoPct + ' % de lo cobrado con tarjeta), no lo que se cobró de verdad. Antes de que le llegue a Jovita, cámbialo por el total real.');
   if (x.R.diasSinEfectivo.length) a.push('Días con corte, pero sin el efectivo apuntado (ese efectivo no está sumado): ' + x.R.diasSinEfectivo.join(', ') + '.');
-  if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (cerrado, o falta apuntarlo): ' + x.diasSinCorte.join(', ') + '.');
+  if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (sin contar los martes): ' + x.diasSinCorte.join(', ') + '.');
   if (x.pendientes.length) a.push('Solicitudes de factura todavía pendientes: ' + lista(x.pendientes, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
   if (x.sinArchivo.length) a.push('Facturas marcadas como enviadas, pero sin su archivo en la app (no suman aquí): ' + lista(x.sinArchivo, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
   const sinLeer = x.emitidas.concat(x.recibidas).filter(f => !f.leida);
