@@ -10,14 +10,16 @@
  *  - Lleva: facturas a clientes (con su ticket), complementos de pago, facturas de proveedores, pagos hechos,
  *    ventas con tarjeta y transferencias. Adjuntos: PDF para leer, Excel para trabajar y ZIP con los XML.
  *  - Efectivo: lo apunta la cajera cada día en el corte («Efectivo del día») y solo se usa aquí. Si la dueña escribe
- *    el total del mes en Administración → Informe de facturas, manda ese total. Los días que falten salen en «Para revisar».
+ *    el total del mes en Administración → Informe de facturas, manda ese total. También puede escribir un
+ *    porcentaje («20%»): se calcula sobre lo cobrado con tarjeta y sale marcado como estimado.
+ *  - «Para revisar» (lo que falta en la app) solo va en la vista previa de la dueña: a la contadora no le sale.
  *  Los importes con IVA y retenciones se leen de cada XML; las notas de crédito restan.
  ****************************************************************/
 
 const PR_INF_ENVIADO_ = 'INFORME_CONT_ENVIADO';     // último mes enviado a la contadora (yyyy-MM)
 const PR_INF_PREVIA_ = 'INFORME_CONT_PREVIA';       // última vista previa automática a la dueña
 const PR_INF_ACTIVO_ = 'INFORME_CONT_ACTIVO';       // 'SI' cuando la dueña da el visto bueno al envío automático
-const PR_INF_EFECTIVO_ = 'INFORME_CONT_EFECTIVO';   // {'yyyy-MM': ventas en efectivo del mes}
+const PR_INF_EFECTIVO_ = 'INFORME_CONT_EFECTIVO';   // {'yyyy-MM': ventas en efectivo del mes, o '20%' de la tarjeta}
 
 /* ============================ ENVÍO AUTOMÁTICO ============================ */
 
@@ -185,10 +187,11 @@ function datosInformeContadora_(mes) {
     for (let d = 1; d <= Number(hasta.slice(8)); d++) { const f = mes + '-' + ('0' + d).slice(-2); if (!conDia[f] && !(f === hoy)) diasSinCorte.push(d); }
     const efectivoTxt = efectivoMeses_()[mes];
     const conEfectivo = cortes.filter(c => c.efectivo !== null), efectivoDias = conEfectivo.length ? sum(conEfectivo, 'efectivo') : null;
-    const efectivo = efectivoTxt != null ? Number(efectivoTxt) : efectivoDias;
+    const efectivoPct = /%$/.test(String(efectivoTxt)) ? num_(efectivoTxt) : null;   // estimado sobre lo cobrado con tarjeta
+    const efectivo = efectivoPct !== null ? r2_(sum(cortes, 'tarjeta') * efectivoPct / 100) : efectivoTxt != null ? Number(efectivoTxt) : efectivoDias;
 
     const R = { debito: sum(cortes, 'debito'), credito: sum(cortes, 'credito'), tarjeta: sum(cortes, 'tarjeta'), comision: sum(cortes, 'comision'),
-      transf: sum(transf, 'monto'), efectivo: efectivo, efectivoDias: efectivoDias, efectivoMes: efectivoTxt != null,
+      transf: sum(transf, 'monto'), efectivo: efectivo, efectivoDias: efectivoDias, efectivoMes: efectivoTxt != null, efectivoPct: efectivoPct,
       diasSinEfectivo: efectivoTxt == null && efectivo !== null ? cortes.filter(c => c.efectivo === null).map(c => Number(c.fecha.slice(8))) : [],
       pagosProv: sum(pagos.filter(p => p.tipo === 'Proveedor'), 'total'), compras: sum(pagos.filter(p => p.tipo !== 'Proveedor'), 'total'), gastosEfectivo: sum(cortes, 'gastos') };
     R.entro = r2_(R.tarjeta + R.transf + (efectivo || 0));
@@ -217,6 +220,7 @@ function diaMx_(f) { return String(f || '').split('-').reverse().join('/'); }
 function avisosInforme_(x) {
   const a = [], lista = (l, f) => l.slice(0, 15).map(f).join('; ') + (l.length > 15 ? '; y ' + (l.length - 15) + ' más' : '');
   if (x.R.efectivo === null) a.push('Las ventas en efectivo no están incluidas: la app no las tiene apuntadas. Hay que pedirlas al restaurante.');
+  else if (x.R.efectivoPct !== null) a.push('El efectivo es un cálculo (' + x.R.efectivoPct + ' % de lo cobrado con tarjeta), no lo que se cobró de verdad. Antes de que le llegue a Jovita, cámbialo por el total real.');
   else if (x.R.diasSinEfectivo.length) a.push('Días con corte, pero sin el efectivo apuntado (ese efectivo no está sumado): ' + x.R.diasSinEfectivo.join(', ') + '.');
   if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (cerrado, o falta apuntarlo): ' + x.diasSinCorte.join(', ') + '.');
   if (x.pendientes.length) a.push('Solicitudes de factura todavía pendientes: ' + lista(x.pendientes, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
@@ -236,10 +240,16 @@ function avisosInforme_(x) {
 
 /* ============================ PDF, EXCEL Y ZIP ============================ */
 
+/** Nombre de la línea de efectivo: dice si es un estimado o si faltan días. */
+function efectivoNombre_(R) {
+  const n = R.diasSinEfectivo.length;
+  return 'Ventas en efectivo' + (R.efectivoPct !== null ? ' (estimado: ' + R.efectivoPct + ' % de la tarjeta)' : n ? ' (' + (n === 1 ? 'falta 1 día' : 'faltan ' + n + ' días') + ' por apuntar)' : '');
+}
+
 function filasResumen_(d) {
   const R = d.resumen;
   return {
-    entro: [['Ventas con tarjeta de crédito', R.credito], ['Ventas con tarjeta de débito', R.debito], ['Ventas en efectivo', R.efectivo === null ? 'No apuntadas' : R.efectivo],
+    entro: [['Ventas con tarjeta de crédito', R.credito], ['Ventas con tarjeta de débito', R.debito], [efectivoNombre_(R), R.efectivo === null ? 'No apuntadas' : R.efectivo],
       ['Transferencias de clientes (' + d.transf.length + ')', R.transf], ['Total que entró', R.entro]],
     salio: [['Pagos a proveedores', R.pagosProv], ['Compras con ticket', R.compras], ['Comisión de la terminal Getnet, con IVA (calculada)', R.comision]]
       .concat(R.gastosEfectivo ? [['Gastos en efectivo de los cortes', R.gastosEfectivo]] : []).concat([['Total que salió', R.salio]])
@@ -255,7 +265,7 @@ function informeContadoraPdf_(d) {
     'table{width:100%;border-collapse:collapse}td,th{padding:8px 7px;border-bottom:1px solid #e5dccb;text-align:left;vertical-align:top;font-size:11px}th{background:#f6f1e7;border-top:1px solid #a8774a;border-bottom:1px solid #a8774a;font-size:10px}' +
     '.n{text-align:right;white-space:nowrap}.tot td{font-weight:bold;background:#f6f1e7;border-top:2px solid #1d1a17;border-bottom:2px solid #1d1a17}.m{color:#6b625a;font-size:9px;margin-top:2px}.g td{font-size:13px;padding:10px 7px}' +
     '.kpi td{width:33%;border:1px solid #cfc4b2;border-top:4px solid #a8774a;padding:14px 12px}.kpi b{display:block;font-size:20px;margin-top:6px;white-space:nowrap}.kpi span{font-size:11px;color:#6b625a}' +
-    '.bar td{border:0;padding:7px 7px;font-size:12px;vertical-align:middle}li{margin-bottom:12px;font-size:12px;line-height:1.45}tr{page-break-inside:avoid}thead{display:table-header-group}';
+    '.bar td{border:0;padding:7px 7px;font-size:12px;vertical-align:middle}tr{page-break-inside:avoid}thead{display:table-header-group}';
   const val = v => (typeof v === 'number' ? m(v) : e(v));
   const dos = f => '<table class="g">' + f.map((x, i) => '<tr' + (i === f.length - 1 ? ' class="tot"' : '') + '><td>' + e(x[0]) + '</td><td class="n">' + val(x[1]) + '</td></tr>').join('') + '</table>';
   // Barras horizontales, todas a la misma escala dentro de su gráfica
@@ -276,8 +286,6 @@ function informeContadoraPdf_(d) {
       '<table class="g"><tr><th></th><th class="n">A clientes</th><th class="n">De proveedores</th></tr><tr><td>Cuántas</td><td class="n">' + tE.n + '</td><td class="n">' + tR.n + '</td></tr>' +
       [['Subtotal', 'subtotal'], ['IVA', 'iva'], ['IEPS', 'ieps'], ['ISR retenido', 'isrRet'], ['IVA retenido', 'ivaRet'], ['Cedular retenido', 'local'], ['Total', 'total']]
         .map(x => '<tr' + (x[1] === 'total' ? ' class="tot"' : '') + '><td>' + x[0] + '</td><td class="n">' + m(tE[x[1]]) + '</td><td class="n">' + m(tR[x[1]]) + '</td></tr>').join('') + '</table>'],
-    ['Para revisar', 'Lo que falta o conviene comprobar antes de declarar.', d.avisos.length ? cuantos(d.avisos.length, 'punto', 'puntos') : 'Nada pendiente',
-      d.avisos.length ? '<ul style="padding-left:18px">' + d.avisos.map(a => '<li>' + e(a) + '</li>').join('') + '</ul>' : '<p style="font-size:13px">Nada pendiente.</p>'],
     ['Tickets facturados a clientes', cuantos(tE.n, 'factura', 'facturas') + ' por ' + m(tE.total), m(tE.total), tabla(d.emitidas, [['Fecha', x => diaMx_(x.fecha)], ['Ticket', x => e(x.ticket) + '<div class="m">' + e(x.id) + '</div>'],
       ['Cliente', x => e(x.nombre) + '<div class="m">' + e(x.rfc) + ' · ' + e(x.uuid.slice(0, 8)) + (x.tipo === 'E' ? ' · nota de crédito' : '') + '</div>'], ['Pago', x => e(x.pago) + '<div class="m">' + e(x.metodo) + '</div>'],
       ['Subtotal', x => m(x.subtotal), 1], ['IVA', x => m(x.iva), 1], ['Retenciones', ret, 1], ['Total', x => m(x.total), 1]],
@@ -291,7 +299,7 @@ function informeContadoraPdf_(d) {
       ['Visto en Santander', x => x.banco], ['Importe', x => m(x.total), 1]], ['Total', '', '', '', m(r2_(R.pagosProv + R.compras))])],
     ['Ventas por día', 'Tarjeta y efectivo de cada corte de caja.', cuantos(d.cortes.length, 'día', 'días'), tabla(d.cortes, [['Día', x => diaMx_(x.fecha)], ['Crédito', x => m(x.credito), 1], ['Débito', x => m(x.debito), 1], ['Total tarjeta', x => m(x.tarjeta), 1],
       ['Comisión', x => m(x.comision), 1], ['Efectivo', x => m(x.efectivo), 1]], ['Total', m(R.credito), m(R.debito), m(R.tarjeta), m(R.comision), m(R.efectivoDias)]) +
-      (R.efectivoMes && R.efectivo !== R.efectivoDias ? '<p class="m">En el resumen, el efectivo es el total del mes que escribió la administración: ' + m(R.efectivo) + '.</p>' : '')],
+      (R.efectivoMes && R.efectivo !== R.efectivoDias ? '<p class="m">En el resumen, el efectivo es ' + (R.efectivoPct !== null ? 'un estimado (' + R.efectivoPct + ' % de la tarjeta): ' : 'el total del mes que escribió la administración: ') + m(R.efectivo) + '.</p>' : '')],
     ['Transferencias de clientes', 'Solo las confirmadas.', m(R.transf), tabla(d.transf, [['Día', x => diaMx_(x.fecha)], ['Quién', x => e(x.nombre)], ['Importe', x => m(x.monto), 1]], ['Total', '', m(R.transf)])]
   ]);
   const cab = '<table class="cab"><tr><td>' + e(neg) + '</td><td class="n">Informe mensual · ' + e(d.titulo) + '</td></tr></table>';
@@ -299,7 +307,7 @@ function informeContadoraPdf_(d) {
     '<div style="font-size:13px;color:#6b4a2b;font-weight:bold">' + e(neg) + '</div><h1>Informe mensual</h1><p class="sub"><b style="font-size:16px;color:#1d1a17">' + e(d.titulo.charAt(0).toUpperCase() + d.titulo.slice(1)) + '</b><br>' + periodo +
     (d.completo ? '' : ' · mes sin terminar') + '</p>' +
     '<table class="kpi"><tr>' + [['Entró', R.entro], ['Salió', R.salio], ['Diferencia', R.diferencia]].map(x => '<td><span>' + x[0] + '</span><b>' + m(x[1]) + '</b></td>').join('') + '</tr></table>' +
-    (R.efectivo === null ? '<p class="m" style="font-size:11px">Falta sumar el efectivo: no está apuntado.</p>' : '') +
+    (R.efectivo === null ? '<p class="m" style="font-size:11px">Falta sumar el efectivo: no está apuntado.</p>' : R.efectivoPct !== null ? '<p class="m" style="font-size:11px">El efectivo es un estimado: ' + R.efectivoPct + ' % de lo cobrado con tarjeta (' + m(R.efectivo) + ').</p>' : '') +
     '<h3>Contenido</h3><table class="g">' + partes.map((p, i) => '<tr><td style="width:24px;color:#6b4a2b"><b>' + (i + 1) + '</b></td><td>' + p[0] + '</td><td class="n">' + p[2] + '</td></tr>').join('') + '</table>' +
     '<p class="m" style="margin-top:20px">Importes en pesos mexicanos. Hecho por la app de ' + e(neg) + ' con lo que hay apuntado en ella; no es la declaración, sino los datos para prepararla.</p>' +
     partes.map((p, i) => '<div class="pag">' + cab + '<h2>' + (i + 1) + '. ' + p[0] + '</h2><p class="sub">' + p[1] + '</p>' + p[3] + '</div>').join('') + '</body></html>';
@@ -347,7 +355,7 @@ function informeContadoraXlsx_(d) {
   const hojas = [
     { nombre: 'Resumen', anchos: [58, 18], filas: [['Informe de ' + d.titulo + (d.completo ? '' : ' (hasta el ' + diaMx_(d.hasta) + ')'), 'Importe']].concat(F.entro, [['', '']], F.salio, [['', ''], ['Diferencia (entró − salió)', d.resumen.diferencia], ['', ''],
       ['Facturas a clientes: subtotal', T.subtotal], ['Facturas a clientes: IVA', T.iva], ['Facturas a clientes: ISR retenido', T.isrRet], ['Facturas a clientes: IVA retenido', T.ivaRet], ['Facturas a clientes: cedular retenido', T.local], ['Total de facturas a clientes', T.total], ['', ''],
-      ['Facturas de proveedores: subtotal', P.subtotal], ['Facturas de proveedores: IVA', P.iva], ['Total de facturas de proveedores', P.total], ['', '']], [['PARA REVISAR', '']], d.avisos.map(a => [a, ''])) },
+      ['Facturas de proveedores: subtotal', P.subtotal], ['Facturas de proveedores: IVA', P.iva], ['Total de facturas de proveedores', P.total]]) },
     { nombre: 'Facturas a clientes', anchos: [12, 11, 12, 34, 16, 38, 22, 17, 20].concat(anImp), filas: [['Fecha', 'Solicitud', 'Ticket', 'Cliente', 'RFC', 'UUID', 'Tipo', 'Método de pago', 'Forma de pago'].concat(cabImp)]
       .concat(d.emitidas.map(x => [diaMx_(x.fecha), x.id, x.ticket, x.nombre, x.rfc, x.uuid, tipo(x), METODO_TXT_[x.metodo] || x.metodo, x.pago].concat(imp.map(k => x[k]))), [['Total', '', '', '', '', '', '', '', ''].concat(imp.map(k => T[k]))]) },
     { nombre: 'Complementos de pago', anchos: [12, 11, 34, 16, 38, 38, 14], filas: [['Fecha de pago', 'Solicitud', 'Cliente', 'RFC', 'UUID del complemento', 'UUID de la factura', 'Cobrado']]
@@ -384,7 +392,7 @@ function enviarInformeContadora_(mes, previa) {
     '<p style="background:#e8f0f2;padding:12px;border-radius:8px"><b>Qué necesitamos de ti:</b> cuando lo hayas revisado y la declaración de ' + esc_(d.titulo) + ' esté presentada en el SAT, contesta a este correo («Responder a todos») con la <b>declaración</b> y el <b>acuse del SAT</b> adjuntos. Así los guardamos todos.</p>' +
     h3('Dinero que entró') + tabla(F.entro, true) + h3('Dinero que salió') + tabla(F.salio, true) +
     h3('Facturas') + tabla([['A clientes: ' + d.tEmitidas.n + ' (IVA ' + m(d.tEmitidas.iva) + ')', d.tEmitidas.total], ['De proveedores: ' + d.tRecibidas.n + ' (IVA ' + m(d.tRecibidas.iva) + ')', d.tRecibidas.total]], false) +
-    (d.avisos.length ? h3('Para revisar') + '<ul style="padding-left:20px">' + d.avisos.map(a => '<li style="margin-bottom:6px">' + esc_(a) + '</li>').join('') + '</ul>' : '') +
+    (previa && d.avisos.length ? h3('Para revisar (solo te sale a ti, a Jovita no)') + '<ul style="padding-left:20px">' + d.avisos.map(a => '<li style="margin-bottom:6px">' + esc_(a) + '</li>').join('') + '</ul>' : '') +
     h3('Archivos adjuntos') + '<ul style="padding-left:20px"><li><b>PDF</b>: el informe completo, para leer o imprimir.</li><li><b>Excel</b>: las mismas listas, con el IVA y las retenciones de cada factura.</li>' +
     (d.xmls.length ? '<li><b>ZIP</b>: los XML de las facturas.</li>' : '') + '</ul><p>Muchas gracias.<br>' + esc_(neg) + '</p></div>';
   const para = previa ? correoDuenaInf_() : correoContadora_();
@@ -422,15 +430,17 @@ function panelInfMensualCopias(k, texto) {
   return { ok: true, copias: copiasInforme_().join(', ') };
 }
 
-/** Guarda las ventas en efectivo del mes (vacío = quitar). */
+/** Guarda las ventas en efectivo del mes: una cantidad o un porcentaje de la tarjeta, «20%» (vacío = quitar). */
 function panelInfMensualEfectivo(k, mes, monto) {
   if (!esDuena_(k)) return { ok: false, error: 'Solo la administradora.' };
   if (!mesValido_(mes)) return { ok: false, error: 'Elige un mes.' };
-  const o = efectivoMeses_(), vacio = String(monto == null ? '' : monto).trim() === '', n = num_(monto);
+  const o = efectivoMeses_(), vacio = String(monto == null ? '' : monto).trim() === '', n = num_(monto), pct = /%\s*$/.test(String(monto));
   if (!vacio && (n < 0 || !/\d/.test(String(monto)))) return { ok: false, error: 'Escribe una cantidad, por ejemplo 45000.' };
-  if (vacio) delete o[mes]; else o[mes] = n;
+  if (pct && !(n > 0 && n <= 100)) return { ok: false, error: 'Escribe un porcentaje entre 1 y 100, por ejemplo 20%.' };
+  const valor = pct ? n + '%' : n;
+  if (vacio) delete o[mes]; else o[mes] = valor;
   PropertiesService.getScriptProperties().setProperty(PR_INF_EFECTIVO_, JSON.stringify(o));
-  return { ok: true, efectivo: vacio ? '' : n };
+  return { ok: true, efectivo: vacio ? '' : valor };
 }
 
 function panelInfMensualPdf(k, mes) {
