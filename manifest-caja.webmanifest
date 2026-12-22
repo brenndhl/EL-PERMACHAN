@@ -3,7 +3,7 @@
   "name": "Caja — El Permachan",
   "short_name": "EP Caja",
   "lang": "es",
-  "start_url": "./?app=caja",
+  "start_url": "./caja.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
