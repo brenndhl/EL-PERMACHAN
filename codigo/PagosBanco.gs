@@ -158,8 +158,15 @@ function pagosQueCuadran_(filas, importe, cuando, cuenta, excluir) {
 
 /** Arregla los pagos repetidos que ya existen: un pago que puso el banco («Solicitado por» Banco) y que la cajera apuntó después
  *  en varios pagos o con centavos de diferencia. Los de la cajera quedan validados y el del banco se borra. Corre cada 5 min. */
-function unirPagosBanco_(diag) {
+function unirPagosBanco_(diag, conBloqueo) {
   const log = x => { if (Array.isArray(diag)) diag.push(x); };
+  if (!conBloqueo) {
+    // Primero solo mira (sin bloquear la app); si hay algo que unir, bloquea y vuelve a leer antes de tocar nada.
+    if (!unirPagosBanco_(null, 'mirar')) return 0;
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return 0;
+    try { return unirPagosBanco_(diag, 'hacer'); } finally { lock.releaseLock(); }
+  }
+  const soloMirar = conBloqueo === 'mirar';
   const sh = hojaPagoProv_();
   const filas = leerTabla_(sh), hace = Date.now() - 20 * 86400000;
   const borrar = [], usados = {};
@@ -168,6 +175,7 @@ function unirPagosBanco_(diag) {
     const visto = filas.map((x, j) => usados[j] ? Object.assign({}, x, { 'Validado banco': new Date() }) : x);
     const grupo = pagosQueCuadran_(visto, num_(r['Importe']), r['Fecha pago'], String(r['Cuenta destino'] || ''), i);
     if (!grupo) return;
+    if (soloMirar) { borrar.push(i); return; }
     grupo.forEach(o => {
       usados[o.i] = true;
       const cambios = { 'Validado banco': r['Validado banco'] instanceof Date ? r['Validado banco'] : new Date(), 'Referencia banco': r['Referencia banco'],
@@ -180,7 +188,9 @@ function unirPagosBanco_(diag) {
     actividad_('Banco', 'Pago repetido unido', r['ID'] + ' $' + num_(r['Importe']).toFixed(2) + ' = ' + ids);
     log(r['ID'] + ' $' + num_(r['Importe']).toFixed(2) + ' (banco) = ' + ids + ' → borrado el del banco');
   });
+  if (soloMirar) return borrar.length;
   borrar.sort((a, b) => b - a).forEach(i => sh.deleteRow(i + 2));
+  if (borrar.length && typeof olvidarTablas_ === 'function') olvidarTablas_();   // caché de tablas (si existe)
   return borrar.length;
 }
 
