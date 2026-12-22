@@ -17,7 +17,7 @@ const COL_RESERVAS = ['ID', 'Creada el', 'Nombre', 'Teléfono', 'Fecha', 'Hora',
 const ESTADOS_RESERVA_ = ['Pendiente', 'Confirmada', 'Cancelada'];
 
 function hojaMenu_() {
-  const nueva = !ss_().getSheetByName(HOJA_MENU_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_MENU_] && !ss_().getSheetByName(HOJA_MENU_);
   const sh = hojaCon_(HOJA_MENU_, COL_MENU);
   if (nueva) {
     sh.getRange(2, 1, 1, 5).setValues([['Ejemplo', 'Platillo de ejemplo (bórralo y escribe el tuyo)', 'Descripción corta', 150, 'NO']]);
@@ -26,7 +26,7 @@ function hojaMenu_() {
   return sh;
 }
 function hojaReservas_() {
-  const nueva = !ss_().getSheetByName(HOJA_RESERVAS_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_RESERVAS_] && !ss_().getSheetByName(HOJA_RESERVAS_);
   const sh = asegurarCols_(hojaCon_(HOJA_RESERVAS_, COL_RESERVAS), COL_RESERVAS);
   if (nueva) {
     sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy hh:mm');

@@ -8,7 +8,7 @@ const HOJA_TRANSF_ = 'Transferencias';
 const COL_TRANSF = ['ID', 'Fecha pago', 'Monto', 'Nombre de quien paga', 'Registrado por', 'Registrado el', 'Confirmada', 'Fecha confirmación', 'Clave de rastreo', 'Origen'];
 
 function hojaTransf_() {
-  const nueva = !ss_().getSheetByName(HOJA_TRANSF_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_TRANSF_] && !ss_().getSheetByName(HOJA_TRANSF_);
   const sh = asegurarCols_(hojaCon_(HOJA_TRANSF_, COL_TRANSF), COL_TRANSF);
   if (nueva) {
     sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy');
@@ -213,32 +213,44 @@ function correoSantanderValido_(m, remitentes) {
   return deConfianza && m.getPlainBody().toLowerCase().indexOf(SANTANDER_DE_) >= 0;
 }
 
-/** Activador cada MIN_TRANSF_ min: lee los correos de Santander y confirma (o añade) las transferencias. */
+/** Activador cada MIN_TRANSF_ min: lee los correos de Santander y confirma (o añade) las transferencias.
+ *  Rápido (dic 2026): antes releía cada 5 min TODOS los avisos de 14 días (y los pagos de 10 días) con la app
+ *  bloqueada; mientras, cualquier guardado de la cajera esperaba hasta 30 s. Ahora recuerda los mensajes ya
+ *  leídos (msgsVistos_) y solo bloquea si hay avisos nuevos. Con diag (diagnóstico) se releen todos. */
 function confirmarTransferenciasSantander(diag) {
   const log = x => { if (Array.isArray(diag)) diag.push(x); };
+  const todos = Array.isArray(diag);
+  const pr = PropertiesService.getScriptProperties();
+  if (!todos && pr.getProperty('DIAG_DEPOSITOS') !== '20261214') {   // una vez tras publicar
+    pr.setProperty('DIAG_DEPOSITOS', '20261214');
+    try { diagnosticoDepositosSantander(); } catch (e) { Logger.log('Diagnóstico depósitos: ' + e); }
+    return;
+  }
+  const remitentes = remitentesReenvioSantander_();
+  try { validarPagosSantander_(remitentes); } catch (e) { Logger.log('Pagos Santander: ' + e); }
+  // Ya no se excluyen los hilos con la etiqueta Transferencias_Clientes: el aviso de $190 del 10/12 la tenía puesta
+  // sin haberse leído nunca y quedaba fuera para siempre. Lo que evita repetir es la clave de rastreo.
+  const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) newer_than:14d', 0, 30);
+  if (!hilos.length) return;
+  // Sin bloquear la app: qué mensajes son nuevos y de confianza.
+  const vistos = todos ? [] : msgsVistos_(VISTOS_DEP_);
+  const porHilo = GmailApp.getMessagesForThreads(hilos).map((ms, i) => ({ h: hilos[i], ms: ms.filter(m => {
+    if (vistos.indexOf(m.getId()) >= 0) return false;
+    // si nadie de confianza lo mandó, no se marca: se vuelve a mirar al añadir su correo en Config
+    if (!correoSantanderValido_(m, remitentes)) { log(m.getDate() + ' · ' + m.getFrom() + ' → remitente no es de confianza'); return false; }
+    return true;
+  }) })).filter(x => x.ms.length);
+  if (!porHilo.length) return;   // lo normal: nada nuevo, sale enseguida (corre cada 5 min)
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {
     const etq = GmailApp.getUserLabelByName(ETQ_TRANSF_) || GmailApp.createLabel(ETQ_TRANSF_);
-    const hilos = GmailApp.search('{from:santander "' + SANTANDER_DE_ + '"} subject:("recibido un depósito" OR "recibiste" OR "has recibido" OR abono OR SPEI) newer_than:14d', 0, 30);
-    // Ya no se excluyen los hilos con la etiqueta Transferencias_Clientes: el aviso de $190 del 10/12 la tenía puesta
-    // sin haberse leído nunca y quedaba fuera para siempre. Lo que evita repetir es la clave de rastreo.
-    const pr = PropertiesService.getScriptProperties();
-    if (!Array.isArray(diag) && pr.getProperty('DIAG_DEPOSITOS') !== '20261214') {   // una vez tras publicar
-      pr.setProperty('DIAG_DEPOSITOS', '20261214');
-      lock.releaseLock();
-      try { diagnosticoDepositosSantander(); } catch (e) { Logger.log('Diagnóstico depósitos: ' + e); }
-      return;
-    }
-    try { validarPagosSantander_(remitentesReenvioSantander_()); } catch (e) { Logger.log('Pagos Santander: ' + e); }
-    if (!hilos.length) return;   // lo normal: nada nuevo, sale enseguida (corre cada 5 min)
     const sh = hojaTransf_();
-    const remitentes = remitentesReenvioSantander_();
-    hilos.forEach(h => {
-      let leido = false;   // si nadie de confianza lo mandó, no se etiqueta: se vuelve a mirar al añadir su correo en Config
+    porHilo.forEach(x => {
+      const h = x.h;
       const yaEtiquetado = h.getLabels().some(l => l.getName() === ETQ_TRANSF_);
-      h.getMessages().forEach(m => {
-        if (!correoSantanderValido_(m, remitentes)) { log(m.getDate() + ' · ' + m.getFrom() + ' → remitente no es de confianza'); return; }
-        leido = true;
+      x.ms.forEach(m => { tratar(m); vistos.push(m.getId()); });   // si falla, no se marca: se reintenta en la siguiente pasada
+      h.addLabel(etq);
+      function tratar(m) {
         let d = datosCorreoSantander_(m.getPlainBody(), m.getDate());
         if (!(d.monto > 0)) d = datosCorreoSantander_(m.getBody(), m.getDate());
         log(m.getDate() + ' · monto ' + d.monto + ' · ' + d.fecha + ' · ' + d.nombre + ' · clave ' + d.clave);
@@ -264,10 +276,24 @@ function confirmarTransferenciasSantander(diag) {
           actividad_('Banco', 'Transferencia sin registrar', id + ' · $' + d.monto.toFixed(2));
           log('   → nadie la había apuntado: la añado como ' + id);
         }
-      });
-      if (leido) h.addLabel(etq);
+      }
     });
-  } finally { lock.releaseLock(); }
+  } finally {
+    if (!todos) guardarMsgsVistos_(VISTOS_DEP_, vistos);
+    lock.releaseLock();
+  }
+}
+
+/** Mensajes de Gmail ya leídos por los activadores (por id), para no releerlos cada 5 min.
+ *  Se guardan los últimos 300 (una propiedad admite ~9 KB); los avisos más viejos que eso ya no salen en la búsqueda. */
+const VISTOS_DEP_ = 'MSG_VISTOS_DEPOSITOS', VISTOS_PAGOS_ = 'MSG_VISTOS_PAGOS';
+function msgsVistos_(prop) {
+  try { const v = JSON.parse(PropertiesService.getScriptProperties().getProperty(prop) || '[]'); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+function guardarMsgsVistos_(prop, ids) {
+  try { PropertiesService.getScriptProperties().setProperty(prop, JSON.stringify(ids.filter((x, i) => ids.indexOf(x) === i).slice(-300))); }
+  catch (e) { Logger.log('No se pudieron guardar los mensajes leídos: ' + e); }
 }
 
 /** Cada cuántos minutos se leen los avisos de Santander. Apps Script no puede reaccionar al instante a un correo:

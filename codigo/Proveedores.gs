@@ -24,7 +24,7 @@ const PROV_INICIALES_ = [
 ];
 
 function hojaProveedores_() {
-  const nueva = !ss_().getSheetByName(HOJA_PROV_);
+  const nueva = !HOJAS_ABIERTAS_[HOJA_PROV_] && !ss_().getSheetByName(HOJA_PROV_);
   const sh = asegurarCols_(hojaCon_(HOJA_PROV_, COL_PROV), COL_PROV);
   if (nueva) {
     sh.getRange(2, COL_PROV.indexOf('Teléfono') + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
