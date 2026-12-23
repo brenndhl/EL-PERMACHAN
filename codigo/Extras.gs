@@ -1178,7 +1178,7 @@ function importarCorreosContadora() {
     // De esos hilos solo se leen los mensajes de la contadora, y no se les pone Fact_Clientes (son Solicitud_Factura):
     // la lista MSG_IMPORTADOS evita leer dos veces el mismo mensaje.
     const remitentes = remitentesContadora_();
-    const q = '(' + remitentes.map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} newer_than:10d -label:"' + ETIQUETA_IMPORTADO_ + '"';
+    const q = '(' + remitentes.map(c => 'from:' + c).join(' OR ') + ') {filename:pdf filename:xml filename:zip} newer_than:10d -subject:"' + ASUNTO_PAPEL_ + '" -label:"' + ETIQUETA_IMPORTADO_ + '"';   // las de papel son de proveedores
     const props = PropertiesService.getScriptProperties();
     const hechos = JSON.parse(props.getProperty('MSG_IMPORTADOS') || '[]');
     const carpeta = carpetaSubida_();

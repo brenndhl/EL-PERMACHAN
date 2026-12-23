@@ -178,18 +178,23 @@ function revisarFacturasProveedores() {
     const sh = hojaFactProv_();
     const uuids = {}, msgs = {};
     leerTabla_(sh).forEach(r => { if (r['UUID'] && r['Estado'] !== EST_PAPEL_) uuids[String(r['UUID'])] = true; if (r['Mensaje ID']) msgs[String(r['Mensaje ID'])] = true; });
-    const propios = correosPropios_();
+    const propios = correosPropios_(), contadora = remitentesContadora_();
     const vistos = hilosSinFactProv_();
     // Sin lo que manda la propia app (from:me) ni las facturas a clientes de la contadora (Fact_Clientes).
     // Se pasa página a página: los hilos que ya se vio que no son de proveedor no deben tapar a los nuevos.
     // Tampoco las solicitudes de factura (Jovita responde ahí con el XML de la factura al cliente) ni los complementos.
     const q = 'has:attachment filename:xml -from:me -label:"' + ETQ_FACT_REV_ + '" -label:"' + ETIQUETA_IMPORTADO_ + '" -label:"Solicitud_Factura" -label:"Complementos_Pago" ' +
       remitentesContadora_().map(c => '-from:' + c).join(' ') + ' newer_than:45d';
+    // Y las respuestas de la contadora a «Factura en papel…» con el XML: puede contestar varias veces en el mismo hilo,
+    // así que se miran aunque ya tenga etiqueta (lo ya apuntado se salta por su folio fiscal).
+    const qPapel = 'has:attachment filename:xml subject:"' + ASUNTO_PAPEL_ + '" {' + contadora.map(c => 'from:' + c).join(' ') + '} newer_than:20d';
+    [q, qPapel].forEach(busca => {
+    const papel = busca === qPapel;
     let hechos = 0;
     for (let ini = 0; ini < 500 && hechos < 40; ini += 50) {
-      const hilos = GmailApp.search(q, ini, 50);
+      const hilos = GmailApp.search(busca, ini, 50);
       hilos.forEach(h => {
-        if (hechos >= 40 || vistos.indexOf(h.getId()) >= 0) return;
+        if (hechos >= 40 || (!papel && vistos.indexOf(h.getId()) >= 0)) return;
         hechos++;
         let deProv = false;   // solo se etiqueta Fact_Proveedores si trae una factura de proveedor
         const mensajes = h.getMessages();
@@ -197,6 +202,7 @@ function revisarFacturasProveedores() {
         const pdfsHilo = [];
         mensajes.forEach(m => m.getAttachments({ includeInlineImages: false, includeAttachments: true }).forEach(a => { if (/\.pdf$/i.test(a.getName())) pdfsHilo.push(a.getName()); }));
         mensajes.forEach(m => {
+          if (papel && contadora.indexOf(soloCorreo_(m.getFrom())) < 0) return;
           const adj = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
           const xmls = adj.filter(a => /\.xml$/i.test(a.getName()));
           const pdfs = adj.filter(a => /\.pdf$/i.test(a.getName()));
@@ -206,24 +212,26 @@ function revisarFacturasProveedores() {
             if (esFacturaNuestra_(d)) return;                      // la emitimos NOSOTROS (a un cliente o complemento): no es de proveedor
             deProv = true;
             if (d.uuid && uuids[d.uuid]) return;                   // ya registrada
-            const err = erroresFactura_(d, pdfs.length > 0 || pdfsHilo.length > 0);
-            const remit = remitenteReal_(m, propios);
+            const err = erroresFactura_(d, papel || pdfs.length > 0 || pdfsHilo.length > 0);
+            const remit = papel ? '' : remitenteReal_(m, propios);   // la contadora no es el proveedor
             const f = d.comp.Fecha ? new Date(d.comp.Fecha) : '';
             const idFP = sigId_('SIG_FACTPROV', 'FP-');
             agregarFila_(sh, COL_FACT_PROV, { 'ID': idFP, 'Recibida el': m.getDate(),
               'Proveedor': proveedorDeFactura_(d.emisor.Rfc, propios.indexOf(soloCorreo_(remit)) >= 0 ? '' : remit, d.emisor.Nombre, idFP), 'RFC emisor': d.emisor.Rfc || '', 'Nombre emisor': d.emisor.Nombre || '',
               'UUID': d.uuid, 'Folio': (d.comp.Serie || '') + (d.comp.Folio || ''), 'Fecha factura': f, 'Total': num_(d.comp.Total),
               'Estado': err.length ? 'Con errores' : 'Correcta', 'Errores': err.join(' | '), 'Correo remitente': remit, 'Mensaje ID': m.getId(),
-              'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | '), 'Llegó a': cuentaDeLlegada_(m) });
+              'Archivos': xmls.concat(pdfs).map(x => x.getName()).join(' | '), 'Enviada a contadora': papel ? m.getDate() : '', 'Llegó a': cuentaDeLlegada_(m) });
             if (d.uuid) uuids[d.uuid] = true;
             msgs[m.getId()] = true;
             try { cerrarPdfSinXml_(sh, idFP); cerrarPapel_(sh, d.uuid, idFP); } catch (e) { Logger.log(e); }
           });
         });
-        if (deProv) h.addLabel(etq); else anotarHiloSinFactProv_(h.getId());
+        if (deProv) h.addLabel(etq); else if (!papel) anotarHiloSinFactProv_(h.getId());
       });
       if (hilos.length < 50) break;
     }
+    });
+    try { papelPendienteContadora_(); } catch (e) { Logger.log('Papel a la contadora: ' + e); }
     try { revisarPdfSinXml_(sh, msgs, propios); } catch (e) { Logger.log('PDF sin XML: ' + e); }
     try { rellenarLlegada_(sh); } catch (e) { Logger.log('Llegó a: ' + e); }
     try { reclamarFacturasConErrores_(sh); } catch (e) { Logger.log('Reclamaciones: ' + e); }
