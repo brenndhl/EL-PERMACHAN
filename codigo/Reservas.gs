@@ -61,7 +61,7 @@ function datosWeb_() {
     .map(r => ({ categoria: String(r['Categoría'] || 'Menú'), platillo: String(r['Platillo']), descripcion: String(r['Descripción'] || ''), precio: num_(r['Precio']) }));
   return { negocio: String(cfg_().NOMBRE_NEGOCIO || ''), ficha: { horario: ficha['Horario'] || '', direccion: ficha['Dirección'] || '', telefono: ficha['Teléfono / WhatsApp'] || '',
       llegar: ficha['Cómo llegar / estacionamiento'] || '', acerca: ficha['Acerca de'] || '', pagos: ficha['Formas de pago'] || '', eventos: ficha['Eventos y grupos'] || '' }, menu: menu,
-    reservas: { abre: hhmm_(a.abre), ultima: hhmm_(a.cierra - a.anticipo), maxPersonas: a.maxPersonas, cerrado: a.cerrado, hoy: hoyMx_(),
+    reservas: { abre: hhmm_(a.abre), ultima: hhmm_(a.cierra - a.anticipo), maxPersonas: a.maxPersonas, cerrado: a.cerrado, hoy: hoyMx_(), fechasCerrado: FECHAS_CERRADO_.filter(f => f >= hoyMx_()),
       ultimaDia: Object.keys(a.cierreDia).reduce((o, d) => { o[d] = hhmm_(a.cierreDia[d] - a.anticipo); return o; }, {}) } };
 }
 
@@ -89,6 +89,7 @@ function reservaPublica_(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{1,2}:\d{2}$/.test(hora)) return { ok: false, error: 'Elige la fecha y la hora.' };
   if (!(personas >= 1)) return { ok: false, error: 'Indica cuántas personas.' };
   if (personas > a.maxPersonas) return { ok: false, error: 'Para más de ' + a.maxPersonas + ' personas, escríbenos por WhatsApp.' };
+  if (FECHAS_CERRADO_.indexOf(fecha) >= 0) return { ok: false, error: 'Ese día estaremos cerrados. Elige otra fecha.' };
   const dia = fechaMediodia_(fecha).getDay();
   if (a.cerrado.indexOf(dia) >= 0) return { ok: false, error: 'Ese día no tomamos reservas.' };
   const [h, m] = hora.split(':').map(Number), min = h * 60 + m;

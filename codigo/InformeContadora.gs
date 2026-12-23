@@ -224,7 +224,7 @@ function avisosInforme_(x) {
   if (x.R.efectivo === null) a.push('Las ventas en efectivo no están incluidas: la app no las tiene apuntadas. Hay que pedirlas al restaurante.');
   if (x.R.efectivoPct !== null) a.push('El efectivo del 1 al ' + Number(x.R.efectivoHasta.slice(8)) + ' es un cálculo (' + x.R.efectivoPct + ' % de lo cobrado con tarjeta), no lo que se cobró de verdad. Antes de que le llegue a Jovita, cámbialo por el total real.');
   if (x.R.diasSinEfectivo.length) a.push('Días con corte, pero sin el efectivo apuntado (ese efectivo no está sumado): ' + x.R.diasSinEfectivo.join(', ') + '.');
-  if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (sin contar los martes): ' + x.diasSinCorte.join(', ') + '.');
+  if (x.diasSinCorte.length) a.push('Días sin corte de tarjeta (sin contar los martes ni otros días de cierre): ' + x.diasSinCorte.join(', ') + '.');
   if (x.pendientes.length) a.push('Solicitudes de factura todavía pendientes: ' + lista(x.pendientes, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
   if (x.sinArchivo.length) a.push('Facturas marcadas como enviadas, pero sin su archivo en la app (no suman aquí): ' + lista(x.sinArchivo, s => s.id + ' ' + s.nombre + ' (ticket ' + s.ticket + ')') + '.');
   const sinLeer = x.emitidas.concat(x.recibidas).filter(f => !f.leida);
