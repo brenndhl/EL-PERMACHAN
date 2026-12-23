@@ -2,13 +2,15 @@
  * FACTURAS EN PAPEL DE PROVEEDORES (foto del código QR)
  *  La cajera sube la foto en Caja → Pagos. El teléfono lee el QR (Caja.html) y aquí se comprueba con el servicio
  *  público del SAT si la factura existe y está vigente, se apunta en «Facturas proveedores» con el estado «En papel»
- *  y se manda a la dueña con la foto.
+ *  y se manda por correo, con la foto, a la dueña y a la contadora (Brenndh, 23/12/2026). La contadora contesta a su
+ *  correo con el XML y la revisión de cada hora lo une a la factura (revisarFacturasProveedores).
  *  El QR trae folio fiscal, RFC de los dos y total: NO trae el XML ni el IVA, y el SAT solo da el XML entrando con la
  *  contraseña del restaurante. Por eso queda como «falta el XML». Cuando el XML llega por correo, la fila en papel se
  *  da por resuelta sola (cerrarPapel_).
  ****************************************************************/
 
 const EST_PAPEL_ = 'En papel';
+const ASUNTO_PAPEL_ = 'Factura en papel';   // así empiezan los correos; por él se reconoce la respuesta de la contadora
 const URL_SAT_QR_ = 'https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx';
 const URL_SAT_WS_ = 'https://consultaqr.facturaelectronica.sat.gob.mx/ConsultaCFDIService.svc';
 
@@ -74,6 +76,8 @@ function cajaFacturaPapel(k, f) {
   actividad_(quien, 'Factura en papel', id + ' · ' + prov + ' · $' + q.total.toFixed(2));
   let correo = false;
   try { correo = avisarFacturaPapel_(id, prov, q, sat, quien, f.foto); } catch (e) { Logger.log('Correo factura en papel: ' + e); }
+  try { avisarContadoraPapel_([{ id: id, prov: prov, rfc: q.emisor, total: q.total, uuid: q.uuid, sat: sat, foto: Utilities.newBlob(Utilities.base64Decode(f.foto.base64), f.foto.tipo, 'factura_' + id + '.jpg') }]); }
+  catch (e) { Logger.log('Correo factura en papel a la contadora: ' + e); }   // lo reintenta papelPendienteContadora_()
   return { ok: true, id: id, proveedor: prov, total: q.total, sat: sat, correo: correo };
 }
 
@@ -88,11 +92,46 @@ function avisarFacturaPapel_(id, prov, q, sat, quien, foto) {
   const satTxt = sat === 'Vigente' ? '✅ Existe y está vigente' : sat === 'No Encontrado' ? '⚠️ El SAT no la encuentra (si es muy reciente, puede tardar hasta 3 días)' : sat ? '⚠️ ' + sat : '⚠️ No se pudo comprobar: ábrela con el enlace de abajo';
   const filas = [['Proveedor', esc_(prov)], ['RFC del proveedor', esc_(q.emisor)], ['Total', '<b>$' + q.total.toFixed(2) + '</b>'], ['Folio fiscal', q.uuid], ['En el SAT', satTxt],
     ['Pago', pago ? '✔ cuadra con ' + esc_(pago.id) : 'No cuadra con ningún pago apuntado'], ['La subió', esc_(quien)]];
-  return enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), 'Factura en papel de ' + prov + ' — $' + q.total.toFixed(2) + (sat === 'Vigente' ? '' : ' — revisar'),
+  return enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), ASUNTO_PAPEL_ + ' de ' + prov + ' — $' + q.total.toFixed(2) + (sat === 'Vigente' ? '' : ' — revisar'),
     '<div style="font-family:Arial,sans-serif;font-size:15px"><table cellpadding="6" style="border-collapse:collapse">' + filas.map(r => '<tr><td style="border-bottom:1px solid #e5dccb">' + r[0] + '</td><td style="border-bottom:1px solid #e5dccb">' + r[1] + '</td></tr>').join('') + '</table>' +
     '<p><a href="' + esc_(enlace) + '">Verla en el SAT</a></p><p><b>Falta el XML</b>, que es lo que sirve para restar el IVA. Se descarga en el portal del SAT, en «Consultar facturas recibidas», buscando ese folio fiscal. ' +
-    'Mándalo a elpermachan@gmail.com desde otro correo y la app lo une sola con esta factura.</p></div>',
+    'Jovita también recibe esta factura: cuando conteste a su correo con el XML, la app lo une sola.</p></div>',
     [Utilities.newBlob(Utilities.base64Decode(foto.base64), foto.tipo, 'factura_' + id + '.jpg')]);
+}
+
+/** Correo a la contadora con una o varias facturas en papel: qué son y qué tiene que hacer. l = [{id, prov, rfc, total, uuid, sat, foto}] */
+function avisarContadoraPapel_(l) {
+  const para = correoContadora_();
+  if (!para || !l.length) return false;
+  const m = x => '$' + num_(x).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','), varias = l.length > 1;
+  const provs = l.map(x => x.prov).filter((x, i, a) => a.indexOf(x) === i).join(', ');
+  const td = 'style="border-bottom:1px solid #e5dccb"';
+  const html = '<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5"><p>Hola, Jovita:</p>' +
+    '<p>' + (varias ? esc_(provs) + (provs.indexOf(', ') < 0 ? ' nos dio' : ' nos dieron') + ' estas ' + l.length + ' facturas solo en papel. Te mandamos las fotos.' : esc_(provs) + ' nos dio esta factura solo en papel. Te mandamos la foto.') + '</p>' +
+    l.map(x => '<table cellpadding="6" style="border-collapse:collapse;margin:0 0 18px">' +
+      [['Proveedor', esc_(x.prov)], ['RFC del proveedor', esc_(x.rfc)], ['Total', '<b>' + m(x.total) + '</b>'], ['Folio fiscal', '<b>' + esc_(x.uuid) + '</b>'],
+        ['En el SAT', x.sat === 'Vigente' ? 'Vigente' : x.sat === 'No Encontrado' ? 'Todavía no aparece; puede tardar hasta 3 días' : 'Sin comprobar']]
+        .map(r => '<tr><td ' + td + '>' + r[0] + '</td><td ' + td + '>' + r[1] + '</td></tr>').join('') + '</table>').join('') +
+    '<p><b>Qué necesitamos de ti:</b></p><ol><li>Entra al portal del SAT con los datos del restaurante, en «Consultar facturas recibidas».</li>' +
+    '<li>Busca ' + (varias ? 'cada folio fiscal' : 'el folio fiscal') + ' y descarga el <b>XML</b>.</li>' +
+    '<li><b>Contesta a este correo</b> con ' + (varias ? 'los XML adjuntos' : 'el XML adjunto') + '.</li></ol>' +
+    '<p>Así ' + (varias ? 'quedan guardadas' : 'queda guardada') + ' para la declaración del mes. Muchas gracias.<br>' + esc_(cfg_().NOMBRE_NEGOCIO) + '</p></div>';
+  const ok = enviarCorreo_(para, ASUNTO_PAPEL_ + (varias ? ': ' + l.length + ' de ' + provs : ' de ' + provs + ' — ' + m(l[0].total)) + ' — falta el XML', html, l.map(x => x.foto).filter(Boolean));
+  if (ok) {
+    const sh = hojaFactProv_(), col = COL_FACT_PROV.indexOf('Enviada a contadora') + 1, ids = l.map(x => x.id);
+    leerTabla_(sh).forEach((r, i) => { if (ids.indexOf(String(r['ID'])) >= 0) sh.getRange(i + 2, col).setValue(new Date()).setNumberFormat('dd/mm/yyyy hh:mm'); });
+  }
+  return ok;
+}
+
+/** Facturas en papel que la contadora aún no ha recibido (las de antes de este cambio, o si falló el correo): todas en
+ *  un correo. Se dejan pasar 10 minutos para no cruzarse con la que se está subiendo. Cada hora. */
+function papelPendienteContadora_() {
+  const l = leerTabla_(hojaFactProv_()).filter(r => r['ID'] && r['UUID'] && r['Estado'] === EST_PAPEL_ && !r['Enviada a contadora'] &&
+    r['Recibida el'] instanceof Date && Date.now() - r['Recibida el'].getTime() > 600000)
+    .map(r => ({ id: String(r['ID']), prov: r['Proveedor'], rfc: r['RFC emisor'], total: r['Total'], uuid: r['UUID'],
+      sat: (/SAT: ([^.]+)\./.exec(String(r['Errores'] || '')) || [])[1] || '', foto: blobDeUrl_(r['Archivos'], 'factura_' + r['ID']) }));
+  return l.length ? avisarContadoraPapel_(l) : false;
 }
 
 /** Llegó el XML de una factura que estaba en papel: la fila en papel queda resuelta. */
