@@ -861,8 +861,10 @@ function cajaCorteFoto(k, fecha) {
 }
 
 const DIAS_CERRADO_ = [2];      // el restaurante no abre los martes (0 = domingo … 6 = sábado): esos días no se espera corte
+/** Cierres de días sueltos (fiestas): no se espera corte, la web no toma reservas y avisa del cierre. */
+const FECHAS_CERRADO_ = ['2026-12-24', '2026-12-25'];
 /** f = 'yyyy-mm-dd' */
-function diaCerrado_(f) { return DIAS_CERRADO_.indexOf(new Date(f + 'T12:00:00Z').getUTCDay()) >= 0; }
+function diaCerrado_(f) { return FECHAS_CERRADO_.indexOf(f) >= 0 || DIAS_CERRADO_.indexOf(new Date(f + 'T12:00:00Z').getUTCDay()) >= 0; }
 
 const HORA_AVISO_CORTE_ = 17;   // 5 de la tarde (hora de México): recordatorio del corte (se cierra a las 5:30)
 

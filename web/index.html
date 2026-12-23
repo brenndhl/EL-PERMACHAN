@@ -63,6 +63,7 @@
 <header><img src="../logo-256.png" alt="El Permachan"><h1>Restaurante El Permachan</h1><p id="lema">Mariscos y más · Dolores Hidalgo, Gto.</p></header>
 <nav><a href="#acerca">👋 Nosotros</a><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#fotos">📸 Fotos</a><a href="#opiniones">⭐ Opiniones</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
 <main>
+  <div id="cierre" class="msg err" style="display:none;text-align:center;font-weight:700"></div>
   <section id="acerca"><h2>Nuestra historia</h2>
     <img class="hero" src="fotos/portada.jpg" alt="Platillos de El Permachan: cóctel, caldo de camarón, camarones a la diabla y más">
     <p id="acerca-txt">El Permachan es una empresa familiar fundada en 1992 por Gabino Calzada y Susana Cabrera en el rancho San José de Lagunillas, en Dolores Hidalgo, Guanajuato. Más de 30 años después seguimos cocinando con el mismo cariño: mariscos, cócteles, caldos, pollo, cortes, pastas y hamburguesas para disfrutar en familia.</p>
@@ -138,6 +139,7 @@
   function horas() {
     if (!CFG) return;
     var r = CFG.reservas, f = $('fecha').value, dia = f ? new Date(f + 'T12:00:00').getDay() : -1;
+    if ((r.fechasCerrado || []).indexOf(f) >= 0) { $('hora').innerHTML = '<option value="">Ese día estaremos cerrados</option>'; return; }
     if (r.cerrado.indexOf(dia) >= 0) { $('hora').innerHTML = '<option value="">Ese día no tomamos reservas</option>'; return; }
     var ult = (r.ultimaDia && r.ultimaDia[dia]) || r.ultima;
     var a = r.abre.split(':'), u = ult.split(':'), t = Number(a[0]) * 60 + Number(a[1]), fin = Number(u[0]) * 60 + Number(u[1]), hs = '', antes = $('hora').value;
@@ -145,6 +147,15 @@
     $('hora').innerHTML = hs; if (antes) $('hora').value = antes;
   }
   $('fecha').addEventListener('change', horas);
+  // Aviso de cierre: «Cerramos el 24 y 25 de diciembre». Las fechas vienen de la app (FECHAS_CERRADO_) y desaparecen al pasar.
+  function avisoCierre(fechas) {
+    if (!fechas || !fechas.length) return;
+    var meses = {}, orden = [];
+    fechas.forEach(function (f) { var m = new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { month: 'long' }); if (!meses[m]) { meses[m] = []; orden.push(m); } meses[m].push(Number(f.slice(8))); });
+    var y = function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : String(l[0]); };
+    $('cierre').textContent = '📅 Cerramos el ' + y(orden.map(function (m) { return y(meses[m]) + ' de ' + m; })) + '.';
+    $('cierre').style.display = 'block';
+  }
   function pintar(d) {
     CFG = d; var f = d.ficha, h = '';
     if (f.horario) h += '<div class="dato"><b>🕒 Horario:</b> ' + esc(f.horario) + '</div>';
@@ -161,7 +172,7 @@
     }).join('') + '<p class="nota">Precios en pesos mexicanos, ya incluyen IVA. Toca una categoría para abrirla.</p>' : 'Pronto publicaremos el menú.';
     var r = d.reservas;
     var ps = ''; for (var i = 1; i <= r.maxPersonas; i++) ps += '<option>' + i + '</option>'; $('personas').innerHTML = ps; $('personas').value = '2';
-    $('fecha').min = r.hoy; $('fecha').value = r.hoy; horas();
+    $('fecha').min = r.hoy; $('fecha').value = r.hoy; horas(); avisoCierre(r.fechasCerrado);
     var ld = JSON.parse($('ld').textContent);
     if (f.direccion) ld.address = f.direccion; if (f.telefono) ld.telephone = f.telefono; if (f.horario) ld.openingHours = f.horario;
     $('ld').textContent = JSON.stringify(ld);
