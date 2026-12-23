@@ -64,6 +64,11 @@
 <nav><a href="#acerca">👋 Nosotros</a><a href="#info">📍 Visítanos</a><a href="#menu">🍽 Menú</a><a href="#fotos">📸 Fotos</a><a href="#opiniones">⭐ Opiniones</a><a href="#reservar">📅 Reservar</a><a href="#factura">🧾 Factura</a></nav>
 <main>
   <div id="cierre" class="msg err" style="display:none;text-align:center;font-weight:700"></div>
+  <img id="cierre-foto" data-src="avisos/cerrado-navidad-2026.png" alt="Cerrado el jueves 24 y el viernes 25 de diciembre. Volvemos el sábado 26. ¡Feliz Navidad!" style="display:none;width:100%;max-width:420px;margin:12px auto 14px;border-radius:14px">
+  <script>
+    // Aviso de cierre: sale hasta que termina el 25/12/2026 en México (26/12, 06:00 UTC) y después desaparece solo.
+    if (Date.now() < Date.UTC(2026, 11, 26, 6)) { var cf = document.getElementById('cierre-foto'); cf.src = cf.getAttribute('data-src'); cf.style.display = 'block'; }
+  </script>
   <section id="acerca"><h2>Nuestra historia</h2>
     <img class="hero" src="fotos/portada.jpg" alt="Platillos de El Permachan: cóctel, caldo de camarón, camarones a la diabla y más">
     <p id="acerca-txt">El Permachan es una empresa familiar fundada en 1992 por Gabino Calzada y Susana Cabrera en el rancho San José de Lagunillas, en Dolores Hidalgo, Guanajuato. Más de 30 años después seguimos cocinando con el mismo cariño: mariscos, cócteles, caldos, pollo, cortes, pastas y hamburguesas para disfrutar en familia.</p>
