@@ -56,6 +56,11 @@
   </div>
 </header>
 <main>
+  <img id="cierre-foto" data-src="https://brenndhl.github.io/EL-PERMACHAN/web/avisos/cerrado-navidad-2026-ancho.png" alt="Cerrado el jueves 24 y el viernes 25 de diciembre. Volvemos el sábado 26. ¡Feliz Navidad!" onerror="this.style.display='none'" style="display:none;width:100%;margin:0 0 14px;border-radius:12px">
+  <script>
+    // Aviso de cierre: sale hasta que termina el 25/12/2026 en México (26/12, 06:00 UTC) y después desaparece solo.
+    if (Date.now() < Date.UTC(2026, 11, 26, 6)) { var cf = document.getElementById('cierre-foto'); cf.src = cf.getAttribute('data-src'); cf.style.display = 'block'; }
+  </script>
 
   <!-- 1. RFC -->
   <section id="p-inicio" class="card">
