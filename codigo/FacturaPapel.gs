@@ -74,15 +74,16 @@ function cajaFacturaPapel(k, f) {
       'Total': q.total, 'Estado': EST_PAPEL_, 'Errores': 'Factura en papel: falta el XML.' + (sat ? ' SAT: ' + sat + '.' : ' No se pudo comprobar con el SAT.'), 'Correo remitente': '', 'Mensaje ID': '', 'Archivos': foto, 'Llegó a': 'papel' });
   } finally { lock.releaseLock(); }
   actividad_(quien, 'Factura en papel', id + ' · ' + prov + ' · $' + q.total.toFixed(2));
-  let correo = false;
-  try { correo = avisarFacturaPapel_(id, prov, q, sat, quien, f.foto); } catch (e) { Logger.log('Correo factura en papel: ' + e); }
-  try { avisarContadoraPapel_([{ id: id, prov: prov, rfc: q.emisor, total: q.total, uuid: q.uuid, sat: sat, foto: Utilities.newBlob(Utilities.base64Decode(f.foto.base64), f.foto.tipo, 'factura_' + id + '.jpg') }]); }
+  // Primero a la contadora, para poder decirle a la dueña si le llegó.
+  let correo = false, contadora = false;
+  try { contadora = avisarContadoraPapel_([{ id: id, prov: prov, rfc: q.emisor, total: q.total, uuid: q.uuid, sat: sat, foto: Utilities.newBlob(Utilities.base64Decode(f.foto.base64), f.foto.tipo, 'factura_' + id + '.jpg') }]); }
   catch (e) { Logger.log('Correo factura en papel a la contadora: ' + e); }   // lo reintenta papelPendienteContadora_()
+  try { correo = avisarFacturaPapel_(id, prov, q, sat, quien, f.foto, contadora); } catch (e) { Logger.log('Correo factura en papel: ' + e); }
   return { ok: true, id: id, proveedor: prov, total: q.total, sat: sat, correo: correo };
 }
 
 /** Correo a la dueña con lo que dice el QR, el estado en el SAT, el pago con el que cuadra y la foto. */
-function avisarFacturaPapel_(id, prov, q, sat, quien, foto) {
+function avisarFacturaPapel_(id, prov, q, sat, quien, foto, contadora) {
   let pago = null;
   try {
     const res = facturasProvResumen_();
@@ -93,9 +94,9 @@ function avisarFacturaPapel_(id, prov, q, sat, quien, foto) {
   const filas = [['Proveedor', esc_(prov)], ['RFC del proveedor', esc_(q.emisor)], ['Total', '<b>$' + q.total.toFixed(2) + '</b>'], ['Folio fiscal', q.uuid], ['En el SAT', satTxt],
     ['Pago', pago ? '✔ cuadra con ' + esc_(pago.id) : 'No cuadra con ningún pago apuntado'], ['La subió', esc_(quien)]];
   return enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), ASUNTO_PAPEL_ + ' de ' + prov + ' — $' + q.total.toFixed(2) + (sat === 'Vigente' ? '' : ' — revisar'),
-    '<div style="font-family:Arial,sans-serif;font-size:15px"><table cellpadding="6" style="border-collapse:collapse">' + filas.map(r => '<tr><td style="border-bottom:1px solid #e5dccb">' + r[0] + '</td><td style="border-bottom:1px solid #e5dccb">' + r[1] + '</td></tr>').join('') + '</table>' +
+    '<div style="font-family:Arial,sans-serif;font-size:15px"><p><b>' + (contadora ? '✅ Enviada también a Jovita' : '⏳ A Jovita todavía no le ha llegado: la app lo vuelve a intentar sola en una hora') + '</b></p><table cellpadding="6" style="border-collapse:collapse">' + filas.map(r => '<tr><td style="border-bottom:1px solid #e5dccb">' + r[0] + '</td><td style="border-bottom:1px solid #e5dccb">' + r[1] + '</td></tr>').join('') + '</table>' +
     '<p><a href="' + esc_(enlace) + '">Verla en el SAT</a></p><p><b>Falta el XML</b>, que es lo que sirve para restar el IVA. Se descarga en el portal del SAT, en «Consultar facturas recibidas», buscando ese folio fiscal. ' +
-    'Jovita también recibe esta factura: cuando conteste a su correo con el XML, la app lo une sola.</p></div>',
+    'Se lo hemos pedido a Jovita: cuando conteste a su correo con el XML, la app lo une sola.</p></div>',
     [Utilities.newBlob(Utilities.base64Decode(foto.base64), foto.tipo, 'factura_' + id + '.jpg')]);
 }
 
