@@ -169,6 +169,7 @@ function revisarFacturasProveedores() {
   try { asegurarActivadorTransf_(); } catch (e) { Logger.log('Activador transferencias: ' + e); }
   try { correccionesCaja_(); } catch (e) { Logger.log('Correcciones de caja: ' + e); }
   try { asegurarInformeContadora_(); } catch (e) { Logger.log('Informe mensual: ' + e); }
+  try { asegurarResumenWhatsApp_(); } catch (e) { Logger.log('Resumen WhatsApp: ' + e); }
   try { ordenarEtiquetasCorreo(); } catch (e) { Logger.log('Etiquetas: ' + e); }
   const lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) return;
   try {

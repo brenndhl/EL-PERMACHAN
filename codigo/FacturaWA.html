@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --negro:#141110; --crema:#f3ead6; --madera:#a8774a; --err:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f5f1ea; color:#1d1a17; font-size:17px; }
+  header { background:var(--negro); color:var(--crema); padding:16px; border-bottom:3px solid var(--madera); font-size:21px; font-weight:700; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:14px; padding:18px; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  button { width:100%; padding:16px; font-size:18px; font-weight:700; border:0; border-radius:12px; background:var(--negro); color:var(--crema); margin-top:14px; cursor:pointer; }
+  button.sec { background:#efe6d6; color:#7a5232; }
+  button:disabled { opacity:.6; }
+  .err { background:#fde8e7; color:var(--err); padding:14px; border-radius:10px; }
+  .nota { font-size:14px; color:#6b625a; }
+</style>
+</head>
+<body>
+<header>Tu factura</header>
+<main><div class="card" id="app">Cargando…</div><div id="m"></div></main>
+<script>
+  var D = JSON.parse(<?= JSON.stringify({ id: id, t: t }) ?>);
+  function $(i) { return document.getElementById(i); }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function error(m) { $('app').innerHTML = '<div class="err">' + esc(m) + '</div>'; }
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || r.ok === false) return error(r && r.error);
+    document.title = 'Factura — ' + r.negocio;
+    $('app').innerHTML = '<p><b>' + esc(r.negocio) + '</b><br>Ticket ' + esc(r.folio) + (r.serie ? ' · factura ' + esc(r.serie) : '') + '</p>' +
+      (r.pdf ? '<button id="b-pdf">⬇️ Descargar PDF</button>' : '') + (r.xml ? '<button class="sec" id="b-xml">⬇️ Descargar XML</button>' : '') +
+      '<p class="nota">También te la mandamos a tu correo. ¡Gracias por tu preferencia!</p>';
+    if ($('b-pdf')) $('b-pdf').onclick = function () { bajar('pdf', this); };
+    if ($('b-xml')) $('b-xml').onclick = function () { bajar('xml', this); };
+  }).withFailureHandler(function (e) { error('No se pudo abrir. Vuelve a intentarlo. ' + (e && e.message || '')); }).facturaWaDatos(D.id, D.t);
+  function bajar(tipo, b) {
+    var txt = b.textContent; b.disabled = true; b.textContent = 'Descargando…';
+    google.script.run.withSuccessHandler(function (r) {
+      b.disabled = false; b.textContent = txt;
+      if (!r || r.ok === false) { $('m').innerHTML = '<p class="err">' + esc(r && r.error) + '</p>'; return; }
+      var bin = atob(r.base64), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([arr], { type: r.tipo }));
+      var a = document.createElement('a'); a.href = url; a.download = r.nombre; document.body.appendChild(a); a.click(); a.remove();
+      $('m').innerHTML = '<p class="nota">Si no se descargó sola: <a href="' + url + '" download="' + esc(r.nombre) + '">toca aquí</a> · <a href="' + url + '" target="_blank">abrir</a></p>';
+    }).withFailureHandler(function (e) { b.disabled = false; b.textContent = txt; $('m').innerHTML = '<p class="err">' + esc(e && e.message) + '</p>'; })
+      .facturaWaDescargar(D.id, D.t, tipo);
+  }
+</script>
+</body>
+</html>
