@@ -63,6 +63,8 @@ function facturaWaDescargar(id, t, tipo) {
 
 /** Lo llama la revisión de cada hora: crea el activador diario si falta. */
 function asegurarResumenWhatsApp_() {
+  // Primera vez tras publicar: manda ya el resumen (las de las dos últimas semanas), sin esperar a las 20:00.
+  if (!PropertiesService.getScriptProperties().getProperty(PR_WA_HASTA_)) resumenFacturasWhatsApp();
   if (ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'resumenFacturasWhatsApp')) return;
   ScriptApp.newTrigger('resumenFacturasWhatsApp').timeBased().everyDays(1).atHour(HORA_RESUMEN_WA_).nearMinute(0).inTimezone(TZ_MX_).create();
 }
