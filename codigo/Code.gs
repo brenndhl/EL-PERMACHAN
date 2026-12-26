@@ -85,6 +85,11 @@ function doGet(e) {
     tm.disp = /^[a-z0-9]{8,40}$/.test(String(p.d || '')) ? String(p.d) : '';
     return salida(tm.evaluate(), 'Mis facturas');
   }
+  if (p.v === 'fw') {   // descarga directa de una factura (enlace firmado que se manda por WhatsApp)
+    const tf = HtmlService.createTemplateFromFile('FacturaWA');
+    tf.id = String(p.id || '').slice(0, 20); tf.t = String(p.t || '').slice(0, 40);
+    return salida(tf.evaluate(), 'Tu factura');
+  }
   if (p.v === 'ayuda') return salida(HtmlService.createHtmlOutputFromFile('Ayuda'), 'Ayuda');
   if (p.k && (esCaja_(p.k) || (p.v === 'caja' && esDuena_(p.k)))) {
     const tc = HtmlService.createTemplateFromFile('Caja');
@@ -860,21 +865,14 @@ function avisarAdminNueva_(s, cliente, extra) {
     'Si la mandas desde tu programa de facturación, cambia ahí el correo del cliente para esta factura.</span></p>' : '';
   const wa = tel10_(s['WhatsApp']);
   const avisoWa = wa ? '<p style="background:#e7f8ee;border:3px solid #1e8a4c;border-radius:10px;padding:14px;font-size:20px">' +
-    '💬 <b>El cliente quiere su factura también por WhatsApp: ' + esc_(wa) + '</b><br><span style="font-size:16px">Mándala por correo como siempre y además ' +
-    '<a href="' + esc_(enlaceWhatsApp_(wa, s)) + '">abre su WhatsApp aquí</a> y adjunta el PDF (📎).</span></p>' : '';
+    '💬 <b>El cliente la quiere también por WhatsApp: ' + esc_(wa) + '</b><br><span style="font-size:16px">Mándala por correo como siempre; ' +
+    'no hace falta hacer nada más. Cuando se suba la factura, la dueña recibe por la noche el enlace para mandársela por WhatsApp.</span></p>' : '';
   const html = avisoOtro + avisoWa + '<p>Nueva solicitud de factura' + esc_(extra || '') + ':</p>' +
     '<table border="1" cellpadding="6" style="border-collapse:collapse">' + filas +
     '<tr><td><b>Foto ticket</b></td><td>' + celdaFoto + '</td></tr>' +
     '<tr><td><b>Constancia</b></td><td>' + celdaConst + '</td></tr></table>' +
     botonesAdmin_(s['ID']);
   enviarCorreo_(conf.CORREOS_AVISO, (otro ? '⚠️ OTRO CORREO — ' : '') + (wa ? '💬 WHATSAPP — ' : '') + 'Nueva solicitud de factura ' + s['ID'] + ' — ' + s['RFC'], html, adj);
-}
-
-/** Enlace wa.me al cliente con el mensaje ya escrito (el PDF se adjunta a mano en WhatsApp). */
-function enlaceWhatsApp_(tel, s) {
-  const msg = 'Hola, le enviamos su factura del ticket ' + s['Folio ticket'] + ' de ' + cfg_().NOMBRE_NEGOCIO +
-    '. También se la mandamos a su correo. ¡Gracias por su preferencia!';
-  return 'https://wa.me/52' + tel + '?text=' + encodeURIComponent(msg);
 }
 
 /** Botones grandes del correo de aviso: marcar como enviada / rechazar / ver pendientes. */

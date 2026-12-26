@@ -200,6 +200,7 @@ function panelDatos(k, f) {
       notas: s['Notas / motivo'], origen: s['Origen'], uso: s['Uso CFDI'],
       porDefinir: porDefinir_(s), pagada: !!p, complemento: !!compl[String(s['ID'])],
       factura: facts[String(s['ID'])] ? (facts[String(s['ID'])]['Serie-Folio'] || 'sí') : '',
+      waEnlace: facts[String(s['ID'])] && tel10_(s['WhatsApp']) ? enlaceWhatsAppFactura_(s) : '',
       fechaPago: p && p['Fecha pago'] instanceof Date ? Utilities.formatDate(p['Fecha pago'], tz, 'dd/MM/yyyy') : ''
     });
   });
