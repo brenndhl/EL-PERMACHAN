@@ -338,7 +338,7 @@ function panelComentarioEstado(k, id, estado) {
 /* ============================ CAJA: PAGOS Y PEDIDOS ============================ */
 
 const COL_PAGOPROV = ['ID', 'Fecha solicitud', 'Proveedor', 'Correo proveedor', 'Concepto', 'Importe', 'Fecha límite', 'Adjunto',
-  'Solicitado por', 'Estado', 'Fecha pago', 'Comprobante', 'Correo al proveedor', 'Tipo', 'Validado banco', 'Referencia banco', 'Cuenta destino'];
+  'Solicitado por', 'Estado', 'Fecha pago', 'Comprobante', 'Correo al proveedor', 'Tipo', 'Validado banco', 'Referencia banco', 'Cuenta destino', 'Correo solicitud'];
 const TIPOS_PAGO_ = ['Proveedor', 'Compra de pedido'];
 const COL_PEDIDOS = ['ID', 'Fecha', 'Proveedor', 'Producto', 'Cantidad', 'Notas', 'Solicitado por', 'Estado', 'Fecha pedido', 'Fecha recibido', 'Recibido por'];
 function hojaPagoProv_() { return asegurarCols_(hojaCon_('Pagos proveedores', COL_PAGOPROV), COL_PAGOPROV); }
@@ -384,8 +384,10 @@ function cajaDatos(k) {
   return conMemo_(() => cajaDatosLeer_(k));
 }
 function cajaDatosLeer_(k) {
+  let baseProv = [];
+  try { baseProv = proveedoresBase_(); } catch (err) { Logger.log(err); }
   const pagos = leerTabla_(hojaPagoProv_()).filter(r => r['ID']).reverse().slice(0, 150).map(r => ({
-    id: r['ID'], por: r['Solicitado por'], tipo: r['Tipo'] || 'Proveedor', fecha: fmtFecha_(r['Fecha solicitud'], true), proveedor: r['Proveedor'], correo: r['Correo proveedor'], concepto: r['Concepto'],
+    nombre: provConTipo_(r['Proveedor'], baseProv), id: r['ID'], por: r['Solicitado por'], tipo: r['Tipo'] || 'Proveedor', fecha: fmtFecha_(r['Fecha solicitud'], true), proveedor: r['Proveedor'], correo: r['Correo proveedor'], concepto: r['Concepto'],
     importe: Number(r['Importe']) || 0, limite: fmtFecha_(r['Fecha límite']), adjunto: !!r['Adjunto'], estado: r['Estado'],
     pagado: fmtFecha_(r['Fecha pago'], true), comprobante: !!r['Comprobante'], aviso: r['Correo al proveedor'], banco: r['Validado banco'] instanceof Date }));
   const pedidos = leerTabla_(hojaPedidos_()).filter(r => r['ID']).reverse().slice(0, 300).map(r => ({
@@ -421,7 +423,7 @@ function provListaMenu_() {
   catch (e) { Logger.log(e); return []; }
 }
 
-/** La cajera pide un pago a proveedor. p = {proveedor, correo, concepto, importe, limite:'yyyy-mm-dd', adjunto:{base64,tipo}} */
+/** La cajera pide un pago a proveedor. p = {proveedor, correo, concepto, importe, limite:'yyyy-mm-dd', adjunto:{base64,tipo}, confirmado: true si ya revisó un importe alto} */
 function cajaNuevoPago(k, p) {
   if (!esCajaODuena_(k)) return { ok: false, error: 'Este enlace no es válido.' };
   p = p || {};
@@ -431,6 +433,8 @@ function cajaNuevoPago(k, p) {
   if (prov.length < 2) return { ok: false, error: 'Escribe el proveedor.' };
   if (!(imp > 0)) return { ok: false, error: 'Escribe el importe.' };
   if (p.correo && !emailValido_(p.correo)) return { ok: false, error: 'El correo del proveedor no es válido.' };
+  const alto = pedirConfirmarImporte_(imp, p.confirmado);
+  if (alto) return alto;
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const rep = duplicadoReciente_(hojaPagoProv_(), d => claveNombre_(d['Proveedor']) === claveNombre_(prov) && Math.abs(num_(d['Importe']) - imp) < 0.005 && String(d['Solicitado por']) === quien, 'Fecha solicitud', 3);
@@ -452,8 +456,8 @@ function cajaNuevoPago(k, p) {
       'Estado': yaPagado ? 'Pagado' : 'Pendiente', 'Fecha pago': yaPagado ? new Date() : '', 'Comprobante': '', 'Correo al proveedor': '', 'Tipo': tipo });
     actividad_(quien, yaPagado ? 'Pago registrado (ya pagado)' : 'Pago pedido', id + ' · ' + prov + ' · $' + imp.toFixed(2));
     if (!esCaja_(k) || yaPagado) return { ok: true, id: id };
-    enviarCorreo_(CORREO_CONTACTO_APPS_, 'Nuevo pago a proveedor pedido por ' + quien + ': ' + prov + ' — $' + imp.toFixed(2),
-      '<p><b>' + esc_(prov) + '</b> · $' + imp.toFixed(2) + (lim ? ' · antes del ' + fmtFecha_(lim) : '') + '</p><p>' + esc_(p.concepto || '') + '</p><p>Ábrelo en la app, en Administración → Proveedores.</p>');
+    const msgId = avisarPagoNuevo_(id, quien, prov, imp, lim, p.concepto);
+    if (msgId) actualizarFila_(hojaPagoProv_(), COL_PAGOPROV, hojaPagoProv_().getLastRow(), { 'Correo solicitud': msgId });
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
@@ -571,7 +575,7 @@ function resumenCaja() {
   let html = tocaArqueo ? '<p style="font-size:16px">💳 <b>Toca comprobar el saldo de la tarjeta.</b> Mira en Santander cuánto hay y escríbelo en la app: Administración → 🧮 Cortes → «Comprobar el saldo». ' +
     'Ahora el sistema calcula <b>$' + saldoTarjeta_().total.toFixed(2) + '</b>.</p>' : '';
   if (pagos.length) html += '<h3>Pagos a proveedores pendientes (' + pagos.length + ')</h3><table border="1" cellpadding="6" style="border-collapse:collapse">' +
-    pagos.map(r => '<tr><td>' + esc_(r['ID']) + '</td><td>' + esc_(r['Proveedor']) + '</td><td>$' + (Number(r['Importe']) || 0).toFixed(2) + '</td><td>' +
+    pagos.map(r => '<tr><td>' + esc_(r['ID']) + '</td><td>' + esc_(provConTipo_(r['Proveedor'])) + '</td><td>' + (importeAlto_(r['Importe']) ? '⚠️ <b>Revisa:</b> ' : '') + pesos_(r['Importe']) + '</td><td>' +
       esc_(r['Concepto']) + '</td><td>' + (r['Fecha límite'] ? 'antes del ' + fmtFecha_(r['Fecha límite']) : '') + '</td></tr>').join('') + '</table>';
   if (lunes && pedidos.length) html += '<h3>Pedidos de la semana (' + pedidos.length + ')</h3><table border="1" cellpadding="6" style="border-collapse:collapse">' +
     pedidos.map(r => '<tr><td>' + esc_(r['Proveedor'] || '—') + '</td><td>' + esc_(r['Producto']) + '</td><td>' + esc_(r['Cantidad']) + '</td><td>' + esc_(r['Notas']) + '</td></tr>').join('') + '</table>';

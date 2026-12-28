@@ -10,7 +10,7 @@
  *    últimos 3 días sin confirmar por el banco, cortes sin validar de los últimos
  *    3 días, reservas y proveedores). La administradora puede con todo.
  *  - Todo queda en «Actividad caja» y, si la cajera borra algo, le llega un aviso
- *    a la administradora.
+ *    a la administradora. Los pagos corregidos o borrados se avisan en el mismo hilo (PagosAviso.gs).
  ****************************************************************/
 
 const HOJA_PAPELERA_ = 'Papelera';
@@ -140,8 +140,8 @@ function normalizarCampo_(c, v) {
   }
 }
 
-/** Guarda los cambios. datos = {clave: valor}. */
-function registroGuardar(k, tipo, id, datos, cajera) {
+/** Guarda los cambios. datos = {clave: valor}. confirmado: ya revisó un importe de pago alto. */
+function registroGuardar(k, tipo, id, datos, cajera, confirmado) {
   const t = TIPOS_EDIT_[tipo];
   if (!t) return { ok: false, error: 'No se puede editar esto.' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -171,6 +171,7 @@ function registroGuardar(k, tipo, id, datos, cajera) {
       cambios['WhatsApp'] = w;
       if (w && f.cab.indexOf('WhatsApp') < 0) { colSol_(f.sh, 'WhatsApp'); f.cab.push('WhatsApp'); }
     }
+    if (tipo === 'pago' && cambios['Importe'] !== undefined) { const alto = pedirConfirmarImporte_(cambios['Importe'], confirmado); if (alto) return alto; }
     if (tipo === 'pago' && cambios['Estado'] === 'Pendiente') cambios['Fecha pago'] = '';
     if (tipo === 'pago' && cambios['Estado'] === 'Pagado' && !(f.d['Fecha pago'] instanceof Date) && !cambios['Fecha pago']) cambios['Fecha pago'] = new Date();
     if (tipo === 'pedido' && cambios['Estado'] === 'Recibido' && !(f.d['Fecha recibido'] instanceof Date)) { cambios['Fecha recibido'] = new Date(); cambios['Recibido por'] = p.quien; }
@@ -179,6 +180,9 @@ function registroGuardar(k, tipo, id, datos, cajera) {
     if (tipo === 'reserva') cambios['Atendida por'] = p.quien;
     Object.keys(cambios).forEach(col => { const c = f.cab.indexOf(col); if (c >= 0) f.sh.getRange(f.fila, c + 1).setValue(celda_(cambios[col])); });
     actividad_(p.quien, 'Corrigió ' + t.nombre.toLowerCase(), String(id) + ' · ' + texto.join(' · '));
+    if (tipo === 'pago' && !p.duena) {
+      try { avisarPagoCambiado_(f.d, 'corregido', { quien: p.quien, cambios: texto, proveedor: cambios['Proveedor'] || f.d['Proveedor'], importe: cambios['Importe'] === undefined ? f.d['Importe'] : cambios['Importe'] }); } catch (e) { Logger.log(e); }
+    }
     return { ok: true, mensaje: 'Guardado. ' + texto.join(' · ') };
   } finally { lock.releaseLock(); }
 }
@@ -202,7 +206,9 @@ function registroBorrar(k, tipo, id, motivo, cajera) {
       'Motivo': motivo, 'Hoja': f.sh.getName(), 'Datos': JSON.stringify(datos) });
     f.sh.deleteRow(f.fila);
     actividad_(p.quien, 'Borró ' + t.nombre.toLowerCase(), String(id) + ' · ' + resumen + (motivo ? ' · motivo: ' + motivo : ''));
-    if (!p.duena && !t.soloPanel) {
+    if (tipo === 'pago' && !p.duena) {
+      try { avisarPagoCambiado_(f.d, 'eliminado', { quien: p.quien, motivo: motivo }); } catch (e) { Logger.log(e); }
+    } else if (!p.duena && !t.soloPanel) {
       try { enviarCorreo_(String(cfg_().CORREO_DUENA || CORREO_CONTACTO_APPS_), p.quien + ' borró: ' + t.nombre + ' ' + id,
         '<p><b>' + esc_(p.quien) + '</b> borró <b>' + esc_(t.nombre.toLowerCase()) + '</b>: ' + esc_(resumen) + '</p>' + (motivo ? '<p>Motivo: ' + esc_(motivo) + '</p>' : '') +
         '<p>Si fue un error, puedes restaurarlo en Administración → 🗑 Papelera.</p>'); } catch (e) { Logger.log(e); }

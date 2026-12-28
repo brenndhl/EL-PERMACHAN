@@ -209,7 +209,7 @@
   function msg(id, t, tipo) { $(id).innerHTML = t ? '<div class="msg ' + (tipo || 'err') + '">' + esc(t) + '</div>' : ''; }
   function llamar(fn, args, ok, fail, btn) {
     var t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
-    var r = google.script.run.withSuccessHandler(function (res) { if (btn) { btn.disabled = false; btn.textContent = t; } if (res && res.cajera === false) { salir(); return; } if (res && res.ok === false) fail(res.error); else ok(res); })
+    var r = google.script.run.withSuccessHandler(function (res) { if (btn) { btn.disabled = false; btn.textContent = t; } if (res && res.cajera === false) { salir(); return; } if (res && res.ok === false) fail(res.error, res); else ok(res); })
       .withFailureHandler(function (e) { if (btn) { btn.disabled = false; btn.textContent = t; } fail(e && e.message || 'Sin conexión. Inténtalo de nuevo.'); });
     var ok0 = ok; ok = function (res) { ok0(res); };
     r[fn].apply(r, args);
@@ -404,11 +404,16 @@
       if (adj === false) return msg('m-pago', 'El archivo pesa demasiado (máximo 8 MB).');
       if (!$('p-provsel').value) return msg('m-pago', 'Elige el proveedor (o «Otro» y escribe cuál).');
       if (!provPago()) return msg('m-pago', 'Escribe cuál es el proveedor.');
-      llamar('cajaNuevoPago', [K, { proveedor: provPago(), correo: $('p-correo').value, importe: $('p-imp').value, limite: $('p-lim').value, concepto: $('p-con').value, adjunto: adj, estado: $('p-est').value, tipo: $('p-tipo').value, cajera: cod() }],
+      var datos = { proveedor: provPago(), correo: $('p-correo').value, importe: $('p-imp').value, limite: $('p-lim').value, concepto: $('p-con').value, adjunto: adj, estado: $('p-est').value, tipo: $('p-tipo').value, cajera: cod() };
+      var enviar = function () { llamar('cajaNuevoPago', [K, datos],
         function (r) {
           msg('m-pago', 'Listo: pago ' + r.id + ' enviado a Brenda.', 'ok');
           $('p-est').value = 'Pendiente'; ['p-provsel', 'p-prov', 'p-correo', 'p-imp', 'p-lim', 'p-con', 'p-adj'].forEach(function (id) { $(id).value = ''; }); $('p-prov').style.display = 'none'; cargar();
-        }, function (e) { msg('m-pago', e); }, btn);
+        }, function (e, r) {
+          if (r && r.confirmar) return EP_EDIT.confirmarImporte($('m-pago'), r, function () { msg('m-pago', ''); datos.confirmado = true; enviar(); }, function () { $('p-imp').focus(); $('p-imp').select(); });
+          msg('m-pago', e);
+        }, btn); };
+      enviar();
     });
   };
 

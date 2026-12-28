@@ -16,11 +16,21 @@
 window.EP_EDIT = (function () {
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function msg(z, t, tipo) { z.innerHTML = t ? '<div class="epm-msg ' + (tipo || 'err') + '">' + esc(t) + '</div>' : ''; }
-  function run(fn, args, ok, zona, btn) {
+  /** Importe de más de $10,000: hay que mirarlo otra vez antes de guardar. r = respuesta con {confirmar, error, importe}. */
+  function confirmarImporte(zona, r, si, no) {
+    var n = Number(r.importe).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    zona.innerHTML = '<div class="epm-msg err" role="alert"><b>⚠️ Revisa el importe</b><div style="font-size:28px;font-weight:800;margin:6px 0">$' + n + '</div>' + esc(r.error) +
+      '<div class="epm-acc"><button class="epm-btn ok" type="button" data-ci="no">✏️ Corregir importe</button><button class="epm-btn sec" type="button" data-ci="si">Sí, está bien</button></div></div>';
+    zona.querySelector('[data-ci=si]').onclick = si;
+    zona.querySelector('[data-ci=no]').onclick = function () { zona.innerHTML = ''; if (no) no(); };
+    if (zona.scrollIntoView) zona.scrollIntoView({ block: 'center' });
+  }
+  function run(fn, args, ok, zona, btn, confirmar) {
     var t = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Un momento…'; }
     google.script.run.withSuccessHandler(function (r) {
       if (btn) { btn.disabled = false; btn.textContent = t; }
+      if (r && r.confirmar && confirmar) { confirmar(r); return; }
       if (!r || r.ok === false) { msg(zona, (r && r.error) || 'No se pudo.'); return; }
       ok(r);
     }).withFailureHandler(function (e) { if (btn) { btn.disabled = false; btn.textContent = t; } msg(zona, (e && e.message) || 'Sin conexión. Inténtalo de nuevo.'); })[fn].apply(null, args);
@@ -69,7 +79,11 @@ window.EP_EDIT = (function () {
       if (bg) bg.onclick = function () {
         var datos = {};
         Array.prototype.forEach.call(zona.querySelectorAll('[data-k]'), function (i) { datos[i.dataset.k] = i.value; });
-        run('registroGuardar', [o.K, o.tipo, o.id, datos, caj], function (x) { msg(z, x.mensaje || 'Guardado.', 'ok'); setTimeout(function () { if (o.alGuardar) o.alGuardar(x); }, 900); }, z, bg);
+        var guardar = function (confirmado) {
+          run('registroGuardar', [o.K, o.tipo, o.id, datos, caj, confirmado], function (x) { msg(z, x.mensaje || 'Guardado.', 'ok'); setTimeout(function () { if (o.alGuardar) o.alGuardar(x); }, 900); }, z, bg,
+            function (r2) { confirmarImporte(z, r2, function () { msg(z, ''); guardar(true); }, function () { var i = zona.querySelector('[data-k=importe]'); if (i) { i.focus(); i.select(); } }); });
+        };
+        guardar(false);
       };
       var bb = zona.querySelector('[data-epe=borrar]');
       if (bb) bb.onclick = function () {
@@ -78,6 +92,6 @@ window.EP_EDIT = (function () {
       };
     }, zona.querySelector('.epe') || zona);
   }
-  return { abrir: abrir };
+  return { abrir: abrir, confirmarImporte: confirmarImporte };
 })();
 </script>
