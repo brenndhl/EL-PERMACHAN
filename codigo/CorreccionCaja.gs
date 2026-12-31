@@ -77,7 +77,7 @@ function correccionCaja20261209_() {
 /** Para verla a mano en Apps Script: qué hizo la corrección. */
 function verCorreccionCaja() {
   const p = PropertiesService.getScriptProperties();
-  return [CORR_CAJA_20261209_, CORR_CAJA_20261214_].map(k => k + ': ' + (p.getProperty(k) || 'todavía no')).join('\n');
+  return [CORR_CAJA_20261209_, CORR_CAJA_20261214_, CORR_CAJA_20261229_].map(k => k + ': ' + (p.getProperty(k) || 'todavía no')).join('\n');
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -96,6 +96,7 @@ function correccionesCaja_() {
   try { correccionCaja20261209_(); } catch (err) { Logger.log(err); }
   try { correccionCaja20261214_(); } catch (err) { Logger.log(err); }
   try { correccionCorte20261210_(); } catch (err) { Logger.log(err); }
+  try { correccionCaja20261229_(); } catch (err) { Logger.log(err); }
 }
 
 function correccionCaja20261214_() {
@@ -232,5 +233,127 @@ function correccionCorte20261210_() {
     actividad_('Administración', 'Corrección corte 10/12', msg);
     try { enviarCorreo_(CORREO_CONTACTO_APPS_, 'Corte del 10/12 corregido', '<p>' + esc_(msg) + '</p>'); } catch (err) { Logger.log(err); }
     return msg;
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Tercera corrección única, con los movimientos de Santander del 14 al 29 de diciembre de 2026.
+ * Propiedad CORR_CAJA_20261229. Deja la app igual que el banco: 55,072.74 el 29/12 a las 14:22.
+ *  1. Pagos del 21 al 29/12: Pagados con la fecha y hora del banco; si falta alguno se apunta.
+ *     El pago equivocado de 61,793 (devuelto el mismo día) y los repetidos van a la Papelera: se pueden restaurar.
+ *  2. Cortes del 14 al 28/12: comisión y lo que llegó de verdad. Los que no están se apuntan con el depósito de Getnet.
+ *  3. Transferencia de cliente de 175 (28/12), si no está.
+ *  4. Comprobación con Santander. Desde ahí cuentan los cortes y transferencias del 30/12 y los pagos posteriores.
+ *     Si la administradora ya comprobó el saldo después, se respeta el suyo.
+ * --------------------------------------------------------------------------------------------- */
+const CORR_CAJA_20261229_ = 'CORR_CAJA_20261229';
+
+function correccionCaja20261229_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(CORR_CAJA_20261229_)) return 'Ya aplicada';
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return 'Ocupado';
+  try {
+    if (props.getProperty(CORR_CAJA_20261229_)) return 'Ya aplicada';
+    const log = [], mx = s => new Date(s + '-06:00'), $ = n => '$' + num_(n).toFixed(2);
+    const fin = mx('2026-12-29T14:23:00').getTime();
+
+    // 1. Pagos
+    const esperados = [
+      { prov: 'Hogar y Comercio', imp: 6438.41, cuando: '2026-12-21T09:45:13' },
+      { prov: 'Cerveza', imp: 4349.70, cuando: '2026-12-23T15:47:00' },
+      { prov: 'Distribuidora Bahía Kino', imp: 9886.82, cuando: '2026-12-23T20:26:37' },
+      { prov: 'Pollo Nova', imp: 6966, cuando: '2026-12-26T10:34:38' },
+      { prov: 'Mercado Pago', imp: 2781.34, cuando: '2026-12-26T17:15:56', concepto: 'Compra con la tarjeta de la cuenta (MERCADOPAGO *PR, Ciudad de México). Por identificar' },
+      { prov: 'Hogar y Comercio', imp: 9264.72, cuando: '2026-12-28T09:31:26' },
+      { prov: 'J. Jesús Vázquez', imp: 2723.56, cuando: '2026-12-28T09:33:22' },
+      { prov: 'Pollo Nova', imp: 6179.30, cuando: '2026-12-28T09:34:32' },
+      { prov: 'Distribuidora Bahía Kino', imp: 2500, cuando: '2026-12-29T14:22:26' }];
+    const sh = hojaPagoProv_(), cab = sh.getDataRange().getValues()[0].map(String), filas = leerTabla_(sh);   // fila i de la tabla = fila i + 2 de la hoja
+    const enDias = r => [r['Fecha pago'], r['Fecha solicitud']].some(f => f instanceof Date && ymd_(f) >= '2026-12-20' && ymd_(f) <= '2026-12-30');
+    const usadas = {}, borrar = [];
+    esperados.forEach(e => {
+      const cand = filas.map((r, i) => ({ r: r, i: i })).filter(o => o.r['ID'] && !usadas[o.i] && enDias(o.r) && Math.abs(num_(o.r['Importe']) - e.imp) < 0.005)
+        .sort((a, b) => (String(a.r['Solicitado por']) === 'Banco') - (String(b.r['Solicitado por']) === 'Banco') || (b.r['Validado banco'] instanceof Date) - (a.r['Validado banco'] instanceof Date));
+      if (cand.length) {
+        const o = cand[0], cambios = { 'Estado': 'Pagado', 'Fecha pago': mx(e.cuando) }; usadas[o.i] = true;
+        if (!(o.r['Validado banco'] instanceof Date)) cambios['Validado banco'] = new Date();
+        actualizarFila_(sh, COL_PAGOPROV, o.i + 2, cambios);
+        log.push('Pago ' + o.r['ID'] + ' ' + o.r['Proveedor'] + ' ' + $(e.imp) + ': ok');
+        cand.slice(1).forEach(x => { usadas[x.i] = true; borrar.push({ i: x.i, r: x.r, motivo: 'Repetido: Santander lo cobró una sola vez' }); });
+      } else {
+        const id = sigId_('SIG_PAGOPROV', 'P-');
+        agregarFila_(sh, COL_PAGOPROV, { 'ID': id, 'Fecha solicitud': mx(e.cuando), 'Proveedor': e.prov, 'Correo proveedor': '', 'Concepto': e.concepto || 'Transferencia Santander (añadida al cuadrar con el banco)',
+          'Importe': e.imp, 'Fecha límite': '', 'Adjunto': '', 'Solicitado por': 'Administración', 'Estado': 'Pagado', 'Fecha pago': mx(e.cuando),
+          'Comprobante': '', 'Correo al proveedor': '', 'Tipo': 'Proveedor', 'Validado banco': new Date() });
+        log.push('Pago ' + id + ' ' + e.prov + ' ' + $(e.imp) + ': no estaba, añadido');
+      }
+    });
+    filas.forEach((r, i) => {
+      if (!r['ID'] || usadas[i] || !enDias(r)) return;
+      if (Math.abs(num_(r['Importe']) - 61793) < 0.005) { usadas[i] = true; borrar.push({ i: i, r: r, motivo: 'Pago equivocado: Santander devolvió los $61,793.00 el 28/12' }); return; }
+      // Otros pagados que no salen en Santander: no se tocan (pueden ser en efectivo), solo se avisan.
+      const t = r['Fecha pago'] instanceof Date ? r['Fecha pago'].getTime() : 0;
+      if (r['Estado'] === 'Pagado' && t > mx('2026-12-21T09:46:00').getTime() && t <= fin) log.push('OJO: ' + r['ID'] + ' ' + r['Proveedor'] + ' ' + $(r['Importe']) + ' está como pagado, pero no sale en Santander');
+    });
+    borrar.sort((a, b) => b.i - a.i).forEach(x => {
+      const crudo = sh.getRange(x.i + 2, 1, 1, cab.length).getValues()[0], datos = {};
+      cab.forEach((h, j) => { const v = crudo[j]; datos[h] = v instanceof Date ? { fecha: v.toISOString() } : v; });
+      agregarFila_(hojaPapelera_(), COL_PAPELERA, { 'Borrado el': new Date(), 'Qué': TIPOS_EDIT_.pago.nombre, 'ID': String(x.r['ID']), 'Resumen': TIPOS_EDIT_.pago.resumen(x.r),
+        'Borrado por': 'Administración', 'Motivo': x.motivo, 'Hoja': sh.getName(), 'Datos': JSON.stringify(datos) });
+      sh.deleteRow(x.i + 2);
+      log.push('Pago ' + x.r['ID'] + ' ' + x.r['Proveedor'] + ' ' + $(x.r['Importe']) + ': a la Papelera. ' + x.motivo);
+    });
+    olvidarTablas_();
+
+    // 2. Cortes: [fecha, venta con tarjeta, comisión + IVA que cobró Getnet]
+    const reales = [['2026-12-14', 2952.55, 54.67], ['2026-12-16', 713.83, 12.42], ['2026-12-17', 8094.35, 149.21], ['2026-12-18', 18902.76, 501.65],
+      ['2026-12-19', 6650, 136.79], ['2026-12-20', 17346.5, 315.74], ['2026-12-21', 9596.05, 201.24], ['2026-12-23', 5339.19, 118.03],
+      ['2026-12-26', 6684.5, 118.42], ['2026-12-27', 9925.5, 184.17], ['2026-12-28', 4511, 93.74]];
+    const shc = hojaCortes_(), v = shc.getDataRange().getValues();
+    reales.forEach(([fecha, venta, com]) => {
+      const neto = r2_(venta - com);
+      for (let i = 1; i < v.length; i++) if (v[i][0] instanceof Date && ymd_(v[i][0]) === fecha) {
+        const c = corteFila_(objeto_(COL_CORTES, v[i])), cambios = { 'Llegó en Santander': neto, 'Validado el': new Date() };
+        if (Math.abs(c.tarjeta - venta) <= 0.01) { cambios['Comisión Getnet'] = com; cambios['Neto tarjeta'] = neto; }
+        actualizarFila_(shc, COL_CORTES, i + 1, cambios);
+        log.push('Corte ' + fecha + ': llegó ' + $(neto) + (Math.abs(c.tarjeta - venta) > 0.01 ? ' (la caja apuntó ' + $(c.tarjeta) + ' y Getnet depositó ' + $(venta) + ')' : ''));
+        return;
+      }
+      agregarFila_(shc, COL_CORTES, { 'Fecha': new Date(fecha + 'T12:00:00-06:00'), 'Tarjeta': venta, 'Comisión Getnet': com, 'Neto tarjeta': neto,
+        'Notas': 'Apuntado con el depósito de Getnet en Santander (falta separar débito y crédito)', 'Registrado por': 'Administración',
+        'Registrado el': new Date(), 'Llegó en Santander': neto, 'Validado el': new Date() });
+      log.push('Corte ' + fecha + ': no estaba, añadido (venta ' + $(venta) + ', llegó ' + $(neto) + '). Falta separar débito y crédito');
+    });
+
+    // 3. Transferencia de cliente que no llegó por correo
+    const sht = hojaTransf_();
+    if (!leerTabla_(sht).some(r => r['ID'] && Math.abs(num_(r['Monto']) - 175) < 0.005 && r['Fecha pago'] instanceof Date && ymd_(r['Fecha pago']) >= '2026-12-27' && ymd_(r['Fecha pago']) <= '2026-12-29')) {
+      const id = sigId_('SIG_TRANSF', 'T-');
+      agregarFila_(sht, COL_TRANSF, { 'ID': id, 'Fecha pago': fechaMediodia_('2026-12-28'), 'Monto': 175, 'Nombre de quien paga': 'envio', 'Registrado por': 'Administración',
+        'Registrado el': new Date(), 'Confirmada': 'SI', 'Fecha confirmación': new Date(), 'Clave de rastreo': '', 'Origen': 'Banco' });
+      log.push('Transferencia ' + id + ' «envio» $175.00 (28/12): no estaba, añadida');
+    }
+
+    // 4. Comprobación con Santander
+    const banco = 55072.74, b = baseTarjeta_();
+    if (b.pagosDesdeMs !== null && b.pagosDesdeMs > fin) log.push('El saldo ya se comprobó con Santander después del 29/12: se respeta. Ahora: ' + $(saldoTarjeta_().total));
+    else {
+      // El sistema, ya corregido y con su saldo de partida anterior, a las 14:22 del 29/12
+      const cs = leerTabla_(hojaCortes_()).filter(r => r['Fecha'] instanceof Date && ymd_(r['Fecha']) >= b.desde && ymd_(r['Fecha']) <= '2026-12-28').map(corteFila_);
+      const ps = pagosPagados_().filter(p => pagoCuenta_(p, b) && (p.ts === null ? p.dia <= '2026-12-29' : p.ts <= fin));
+      const ts = transfTodas_().filter(t => t.fecha && t.fecha >= b.transfDesde && t.fecha <= '2026-12-29' && t.estado !== 'Sin confirmar').reduce((a, t) => a + t.monto, 0);
+      const sistema = r2_(b.monto + cs.reduce((a, c) => a + c.cuenta, 0) + ts - ps.reduce((a, p) => a + p.importe, 0));
+      agregarFila_(hojaArqueos_(), COL_ARQUEOS, { 'Fecha': new Date(fin), 'Saldo en el banco': banco, 'Saldo según el sistema': sistema,
+        'Diferencia': r2_(banco - sistema), 'Nota': 'Con los movimientos de Santander del 14 al 29/12 (ya con pagos y cortes corregidos).' });
+      setConfig_('SALDO_TARJETA_INICIAL', banco); setConfig_('SALDO_TARJETA_DESDE', '2026-12-30');
+      setConfig_('SALDO_TARJETA_PAGOS_DESDE', fin); setConfig_('SALDO_TARJETA_TRANSF_DESDE', '2026-12-30');
+      log.push('Comprobación: banco ' + $(banco) + ', sistema ' + $(sistema) + ', diferencia ' + r2_(banco - sistema) + '. Ahora: ' + $(saldoTarjeta_().total));
+    }
+
+    props.setProperty(CORR_CAJA_20261229_, new Date().toISOString() + ' · ' + log.join(' | ').slice(0, 8000));
+    actividad_('Administración', 'Corrección caja Santander 29/12', log.join(' | '));
+    try { enviarCorreo_(CORREO_CONTACTO_APPS_, 'Caja cuadrada con Santander (29/12)', '<ul>' + log.map(l => '<li>' + esc_(l) + '</li>').join('') + '</ul>'); } catch (err) { Logger.log(err); }
+    return log.join('\n');
   } finally { lock.releaseLock(); }
 }

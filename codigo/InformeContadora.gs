@@ -250,10 +250,10 @@ function efectivoNombre_(R) {
 }
 
 function filasResumen_(d) {
-  const R = d.resumen;
+  const R = d.resumen, sinSeparar = r2_(R.tarjeta - R.credito - R.debito);   // cortes apuntados solo con el total del banco
   return {
-    entro: [['Ventas con tarjeta de crédito', R.credito], ['Ventas con tarjeta de débito', R.debito], [efectivoNombre_(R), R.efectivo === null ? 'No apuntadas' : R.efectivo],
-      ['Transferencias de clientes (' + d.transf.length + ')', R.transf], ['Total que entró', R.entro]],
+    entro: [['Ventas con tarjeta de crédito', R.credito], ['Ventas con tarjeta de débito', R.debito]].concat(Math.abs(sinSeparar) >= 0.5 ? [['Ventas con tarjeta sin separar crédito y débito', sinSeparar]] : []).concat([[efectivoNombre_(R), R.efectivo === null ? 'No apuntadas' : R.efectivo],
+      ['Transferencias de clientes (' + d.transf.length + ')', R.transf], ['Total que entró', R.entro]]),
     salio: [['Pagos a proveedores', R.pagosProv], ['Compras con ticket', R.compras], ['Comisión de la terminal Getnet, con IVA (calculada)', R.comision]]
       .concat(R.gastosEfectivo ? [['Gastos en efectivo de los cortes', R.gastosEfectivo]] : []).concat([['Total que salió', R.salio]])
   };
